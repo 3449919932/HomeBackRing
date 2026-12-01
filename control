@@ -1,0 +1,18 @@
+Package: com.dafeiyu.homebackring
+Name: HomeBackRing
+Version: 3.15
+Architecture: iphoneos-arm64
+Description: 覆盖 Home 键（金属环+中心）后松手 = 返回上一级
+ .
+ 适用设备：仅限「固态/压感」Home 键机型 —— iPhone 7 / 8 / 8 Plus、iPhone SE 2 / SE 3
+ 不适用：机械式 Home 键设备（iPad 全系、iPhone 6s 及更早）没有电容覆盖检测，
+ 碰环手势物理上无法识别，装上也不会有反应；其它全面屏机型无 Home 键同样不适用。
+ .
+ 支持系统：iOS 15.0 及以上（开发与实测环境为 iPhone SE3 / iOS 16.1；iOS 15 为理论支持，未实机验证）
+ 行为：碰环松手→返回上一级（键盘弹出时先收键盘）；按压回主页、双击多任务、长按等保持系统原生。
+ 架构：dylib 双架构 arm64 + arm64e。
+ 日志：/var/mobile/Library/Preferences/com.dafeiyu.homebackring.log（可随时删除）
+Maintainer: 大飞鱼
+Author: 大飞鱼
+Section: Tweaks
+Depends: mobilesubstrate, firmware (>= 15.0)

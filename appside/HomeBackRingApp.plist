@@ -1,0 +1,8 @@
+{
+    Filter = {
+        Mode = "Any";
+        Bundles = ( "com.apple.UIKit", "com.apple.springboard" );
+        Executables = ( "druid", "pasted", "kbd" );
+        Classes = ( "UIKeyboardImpl" );
+    };
+}
