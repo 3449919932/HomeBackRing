@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>label</key>
+		<string>HomeBackRing 4.0</string>
+		<key>footerText</key>
+		<string>基线 3.19：默认返回链与 3.19 完全一致。设置只提供开关与按 App 覆盖，不改写稳定逻辑。配置修改即时热加载，无需重启 SpringBoard。</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSTitleValueCell</string>
+		<key>label</key>
+		<string>版本</string>
+		<key>value</key>
+		<string>4.0（基线 3.19）</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>label</key>
+		<string>总开关</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSSwitchCell</string>
+		<key>label</key>
+		<string>启用插件</string>
+		<key>key</key>
+		<string>Enabled</string>
+		<key>defaults</key>
+		<string>com.dafeiyu.homebackring</string>
+		<key>default</key>
+		<true/>
+		<key>PostNotification</key>
+		<string>com.dafeiyu.homebackring.settingschanged</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSSwitchCell</string>
+		<key>label</key>
+		<string>原生优先</string>
+		<key>key</key>
+		<string>PreferNative</string>
+		<key>defaults</key>
+		<string>com.dafeiyu.homebackring</string>
+		<key>default</key>
+		<false/>
+		<key>PostNotification</key>
+		<string>com.dafeiyu.homebackring.settingschanged</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSSwitchCell</string>
+		<key>label</key>
+		<string>未知 App 安全模式</string>
+		<key>key</key>
+		<string>UnknownPolicy</string>
+		<key>defaults</key>
+		<string>com.dafeiyu.homebackring</string>
+		<key>default</key>
+		<false/>
+		<key>PostNotification</key>
+		<string>com.dafeiyu.homebackring.settingschanged</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>footerText</key>
+		<string>“启用插件”关闭后，碰环完全不发返回请求。“原生优先”先尝试导航栈 pop，失败再走 3.19 通用链（默认关闭，保持 3.19 顺序）。“未知 App 安全模式”打开后，未配置的 App 碰环什么都不做；默认关闭＝沿用 3.19 通用策略，避免老用户升级后突然失效。</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>label</key>
+		<string>全局模式</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSLinkListCell</string>
+		<key>label</key>
+		<string>返回模式</string>
+		<key>key</key>
+		<string>GlobalMode</string>
+		<key>defaults</key>
+		<string>com.dafeiyu.homebackring</string>
+		<key>default</key>
+		<integer>0</integer>
+		<key>validValues</key>
+		<array>
+			<integer>0</integer>
+			<integer>1</integer>
+		</array>
+		<key>titles</key>
+		<array>
+			<string>3.19 通用（全部 App 生效）</string>
+			<string>仅已配置 App 生效</string>
+		</array>
+		<key>PostNotification</key>
+		<string>com.dafeiyu.homebackring.settingschanged</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>footerText</key>
+		<string>“仅已配置 App 生效”适合只想在少数 App 里用碰环返回的人：未配置 App 完全不动。默认“通用”保持 3.19 的全局可用。</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>label</key>
+		<string>应用配置</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSLinkCell</string>
+		<key>label</key>
+		<string>App 适配（自动发现）</string>
+		<key>detail</key>
+		<string>HBAppListController</string>
+		<key>isController</key>
+		<true/>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSLinkCell</string>
+		<key>label</key>
+		<string>黑名单</string>
+		<key>detail</key>
+		<string>HBBlacklistController</string>
+		<key>isController</key>
+		<true/>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSButtonCell</string>
+		<key>label</key>
+		<string>手动添加 Bundle ID…</string>
+		<key>action</key>
+		<string>manualAddBundleId</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>footerText</key>
+		<string>按 App 可覆盖：返回模式、页面级规则、四个通用适配器开关、黑名单。未知 App 默认沿用 3.19，不会因为升级而失效。</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>label</key>
+		<string>诊断</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSSwitchCell</string>
+		<key>label</key>
+		<string>诊断模式（只观察）</string>
+		<key>key</key>
+		<string>Diagnostics</string>
+		<key>defaults</key>
+		<string>com.dafeiyu.homebackring</string>
+		<key>default</key>
+		<false/>
+		<key>PostNotification</key>
+		<string>com.dafeiyu.homebackring.settingschanged</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSLinkCell</string>
+		<key>label</key>
+		<string>适配器运行状态</string>
+		<key>detail</key>
+		<string>HBAdapterStatusController</string>
+		<key>isController</key>
+		<true/>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSButtonCell</string>
+		<key>label</key>
+		<string>分享诊断报告…</string>
+		<key>action</key>
+		<string>shareDiagnostics</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSButtonCell</string>
+		<key>label</key>
+		<string>清空诊断记录</string>
+		<key>action</key>
+		<string>clearDiagnostics</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>footerText</key>
+		<string>诊断模式只记录「谁、在哪个页面、匹配到哪一步」，不执行额外动作；关闭时不写任何记录。记录保存在共享偏好域 com.dafeiyu.homebackring.diag，设置页可直接导出。</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>label</key>
+		<string>配置</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSLinkCell</string>
+		<key>label</key>
+		<string>导入 / 导出</string>
+		<key>detail</key>
+		<string>HBImportExportController</string>
+		<key>isController</key>
+		<true/>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSButtonCell</string>
+		<key>label</key>
+		<string>恢复默认设置</string>
+		<key>action</key>
+		<string>resetAllSettings</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>label</key>
+		<string>高级</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSButtonCell</string>
+		<key>label</key>
+		<string>重启 SpringBoard</string>
+		<key>action</key>
+		<string>respringNow</string>
+	</dict>
+
+	<dict>
+		<key>cell</key>
+		<string>PSGroupCell</string>
+		<key>footerText</key>
+		<string>绝大多数设置通过 Darwin 通知即时生效，无需重启。只有开关看起来没反应时，才需要重启 SpringBoard。卸载插件后系统恢复原生行为。</string>
+	</dict>
+
+</array>
+</plist>

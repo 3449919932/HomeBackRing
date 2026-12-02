@@ -3,6 +3,7 @@
 // 手势框架复刻 DVirtualHome：整套替换 Home 键识别器，仲裁自洽。
 //   单击=回主页  双击=多任务  长按=Reachability  点按后长按=Siri  碰环=返回
 #include "DVirtualHomeInterfaces.h"
+#import "HBConfig.h"
 #import <dlfcn.h>
 #include <mach/mach_time.h>
 #include <unistd.h>
@@ -52,10 +53,12 @@ static void hbTouchEnded(void) {
 	hbTouchActive = NO;
 	HBLog(@"touch ended press=%d", hbPressDetected ? 1 : 0);
 	if (hbPressDetected) { HBLog(@"cancel: it was a press"); return; }
+	if (![HBConfig sharedConfig].enabled) { HBLog(@"cancel: settings disabled"); return; }
 	if (!hbCanBack()) { HBLog(@"cancel: no app/screen off"); return; }
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)),
 	               dispatch_get_main_queue(), ^{
 		if (hbPressDetected) { HBLog(@"cancel(late): press detected"); return; }
+		if (![HBConfig sharedConfig].enabled) return;
 		if (!hbCanBack()) return;
 		HBLog(@"touch-only release -> BACK");
 		hbPostBackRequest();
@@ -322,8 +325,9 @@ static inline void ResetGestureRecognizers(SBHomeHardwareButtonGestureRecognizer
 
 
 %ctor {
-	HBLog(@"===== HomeBackRing 3.17 loaded =====");
+	HBLog(@"===== HomeBackRing 4.0 loaded =====");
 	%init();
+	(void)[HBConfig sharedConfig];   // 4.0：加载配置并注册 Darwin 热更新
 	hbHookPressClasses();
 	hbHookNativeActions();
 	hbHookBiometricGuard();

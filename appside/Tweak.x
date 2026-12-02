@@ -1,9 +1,10 @@
-// HomeBackRing App 侧 3.0 — 稳定版（无调试日志）
+// HomeBackRing App 侧 4.0 — 配置闸门 + 3.19 稳定返回链
 // 顺序：键盘 → 关最上层模态 → 点“返回类”控件 → 导航栈 pop → close 方法
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #include <string.h>
+#import "HBConfig.h"
 
 static void HBAppLog(NSString *fmt, ...) { (void)fmt; }
 
@@ -160,8 +161,6 @@ static BOOL HBCloseSelectors(UIViewController *vc) {
 	return NO;
 }
 
-static void HBDumpTree(UIView *v, int depth, NSMutableString *out, int *lines) { (void)v; (void)depth; (void)out; (void)lines; }
-
 static BOOL HBPopNavChain(UIViewController *vc) {
 	UIViewController *cur = vc;
 	for (int guard = 0; cur && guard < 12; guard++) {
@@ -275,6 +274,85 @@ static BOOL HBFallbackDirectPresented(UIViewController *vc) {
 	return YES;
 }
 
+#pragma mark - 4.0 配置闸门 / 页面识别 / 诊断
+
+// pageKey：取「可见控制器 + 导航容器 + presented + keyWindow」类名，供页面级规则做子串匹配
+static NSString *HBPageKeyFor(UIWindow *kw, UIViewController *visTop) {
+	NSMutableArray *parts = [NSMutableArray array];
+	[parts addObject:visTop ? NSStringFromClass([visTop class]) : @"nil"];
+	UINavigationController *nav = visTop.navigationController;
+	[parts addObject:nav ? NSStringFromClass([nav class]) : @"-"];
+	UIViewController *pres = visTop.presentedViewController;
+	[parts addObject:pres ? NSStringFromClass([pres class]) : @"-"];
+	[parts addObject:kw ? NSStringFromClass([kw class]) : @"-"];
+	return [parts componentsJoinedByString:@"|"];
+}
+
+static void HBRecord(NSString *bid, NSString *pageKey, HBAppMode mode, NSString *step) {
+	HBConfig *cfg = [HBConfig sharedConfig];
+	if (!cfg.diagnosticsEnabled) return;
+	[HBDiagnostics recordEvent:@{
+		@"b": bid ?: @"?",
+		@"pg": pageKey ?: @"-",
+		@"m": HBStringFromAppMode(mode),
+		@"r": step ?: @"none",
+	}];
+}
+
+// 3.19 通用策略原样保留，仅按配置给三个启发式步骤加开关
+static NSString *HBPerformGeneric(UIWindow *kw, UIViewController *visTop, UIViewController *pres,
+                                  BOOL systemApp, HBConfig *cfg, NSString *bid) {
+	UINavigationController *visNav = visTop.navigationController;
+	HBAppLog(@"req %@ kw=%@ visTop=%@ visNav=%@(%lu) pres=%@",
+	        bid,
+	        kw ? NSStringFromClass([kw class]) : @"nil",
+	        visTop ? NSStringFromClass([visTop class]) : @"nil",
+	        visNav ? NSStringFromClass([visNav class]) : @"nil",
+	        visNav ? (unsigned long)visNav.viewControllers.count : 0UL,
+	        pres ? NSStringFromClass([pres class]) : @"nil");
+	// 微信/QQ 的图片查看器是“被 present 的导航容器”，直接关容器最可靠
+	if ([cfg adapterEnabled:HBAdapterModal forBundle:bid] &&
+	    visNav && visNav.presentingViewController && !visNav.isBeingDismissed &&
+	    !HBIsOverlayVC(visNav)) {
+		HBAppLog(@"-> dismiss modal nav %@", NSStringFromClass([visNav class]));
+		[visNav.presentingViewController dismissViewControllerAnimated:YES completion:nil];
+		return @"modal-nav-dismiss";
+	}
+	// 通用：全屏看图浮层（酷安/朋友圈等）——点一下关闭
+	if (systemApp) {
+		HBAppLog(@"system app: pop only");
+		if (HBPopNavChain(visTop)) { HBAppLog(@"-> pop(nav chain)"); return @"native-pop"; }
+		HBAppLog(@"-> none(system)");
+		return nil;
+	}
+	if ([cfg adapterEnabled:HBAdapterImageTap forBundle:bid] && HBTriggerAppTapGesture()) {
+		HBAppLog(@"-> generic image tap");
+		return @"image-tap";
+	}
+	// 普通 presented 控制器（微信朋友圈看图 WCImageFullScreenViewController 这类不在导航容器里的）
+	if (pres && pres.presentingViewController && !pres.isBeingDismissed && !HBIsOverlayVC(pres)) {
+		HBAppLog(@"-> dismiss presented %@", NSStringFromClass([pres class]));
+		[pres.presentingViewController dismissViewControllerAnimated:YES completion:nil];
+		return @"presented-dismiss";
+	}
+	// 兜底优先于点控件：点错控件会消费掉请求
+	if (visTop && HBFallbackDirectPresented(visTop)) { HBAppLog(@"-> fallback direct"); return @"fallback-direct"; }
+	if ([cfg adapterEnabled:HBAdapterTopBarBack forBundle:bid] && HBTapBackControl()) {
+		HBAppLog(@"-> tapped");
+		return @"topbar-back";
+	}
+	if (pres && pres.presentingViewController && !pres.isBeingDismissed) {
+		HBAppLog(@"-> dismiss %@", NSStringFromClass([pres class]));
+		[pres.presentingViewController dismissViewControllerAnimated:YES completion:nil];
+		return @"presented-dismiss-late";
+	}
+	// 最内层导航栈；不可 pop（count==1）时沿父链继续找（设置：通用页内层栈只有 1 层）
+	if (HBPopNavChain(visTop)) return @"native-pop";
+	if (pres && HBCloseSelectors(pres)) { HBAppLog(@"-> close pres"); return @"close-selector"; }
+	HBAppLog(@"-> none");
+	return nil;
+}
+
 static void HBHandle(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		NSTimeInterval now = [NSProcessInfo processInfo].systemUptime;
@@ -282,74 +360,46 @@ static void HBHandle(void) {
 		gLastHandle = now;
 		UIApplication *app = [UIApplication sharedApplication];
 		if (!app || app.applicationState != UIApplicationStateActive) return;
-		BOOL systemApp = [[NSBundle mainBundle].bundleIdentifier hasPrefix:@"com.apple."];
 
+		NSString *bid = [NSBundle mainBundle].bundleIdentifier ?: @"?";
+		HBConfig *cfg = [HBConfig sharedConfig];
+		if (!cfg.enabled) return;
+
+		BOOL systemApp = [bid hasPrefix:@"com.apple."];
+		UIWindow *kw = HBGetActiveKeyWindow();
+		UIViewController *visTop = kw.rootViewController ? HBVisibleChild(kw.rootViewController, 0) : nil;
+		NSString *pageKey = HBPageKeyFor(kw, visTop);
+		HBAppMode mode = [cfg modeForBundle:bid pageKey:pageKey];
+
+		if ([cfg isBlacklisted:bid]) {
+			HBRecord(bid, pageKey, HBAppModeDisabled, @"blacklist");
+			return;
+		}
+		if (mode == HBAppModeDisabled || mode == HBAppModeSafeStop) {
+			HBRecord(bid, pageKey, mode, mode == HBAppModeDisabled ? @"disabled" : @"safe-stop");
+			return;
+		}
 		if (HBKeyboardOnScreen()) {
 			[app sendAction:@selector(resignFirstResponder) to:nil from:nil forEvent:nil];
 			gKbd = NO;
+			HBRecord(bid, pageKey, mode, @"keyboard");
 			return;
 		}
-		UIWindow *kw = HBGetActiveKeyWindow();
-		UIViewController *visTop = kw.rootViewController ? HBVisibleChild(kw.rootViewController, 0) : nil;
-		UINavigationController *visNav = visTop.navigationController;
-		if ([[NSBundle mainBundle].bundleIdentifier containsString:@"coolapk"]) {
-			int shown = 0;
-			for (UIWindow *w in HBAllWindows()) {
-				if (w.hidden || w.alpha < 0.01) continue;
-				if (shown++ >= 4) break;
-				NSMutableString *tree = [NSMutableString string];
-				int lines = 0;
-				HBDumpTree(w, 0, tree, &lines);
-				HBAppLog(@"TREE win=%@ lvl=%.0f lines=%d\n%@", NSStringFromClass([w class]),
-				         w.windowLevel, lines, tree);
-			}
-		}
+
 		UIViewController *pres = HBTopPresented();
-		HBAppLog(@"req %@ kw=%@ visTop=%@ visNav=%@(%lu) pres=%@",
-		         [NSBundle mainBundle].bundleIdentifier,
-		         kw ? NSStringFromClass([kw class]) : @"nil",
-		         visTop ? NSStringFromClass([visTop class]) : @"nil",
-		         visNav ? NSStringFromClass([visNav class]) : @"nil",
-		         visNav ? (unsigned long)visNav.viewControllers.count : 0UL,
-		         pres ? NSStringFromClass([pres class]) : @"nil");
-		// Prefer a visible, explicit close/back control: custom image viewers and sheets
-		// often live in the current controller rather than a UIKit presentation stack.
-		// 微信/QQ 的图片查看器是“被 present 的导航容器”，直接关容器最可靠
-		if (visNav && visNav.presentingViewController && !visNav.isBeingDismissed &&
-		    !HBIsOverlayVC(visNav)) {
-			HBAppLog(@"-> dismiss modal nav %@", NSStringFromClass([visNav class]));
-			[visNav.presentingViewController dismissViewControllerAnimated:YES completion:nil];
-			return;
+		NSString *step = nil;
+		if (mode == HBAppModeNativeOnly) {
+			// 仅原生：只允许「收键盘 + pop 导航栈」，找不到就停
+			step = HBPopNavChain(visTop) ? @"native-pop" : @"native-none";
+		} else if (cfg.preferNative && HBPopNavChain(visTop)) {
+			// 原生优先：导航栈 pop 成功就结束；不可 pop 时仍落到 3.19 通用链
+			step = @"native-first-pop";
+		} else {
+			step = HBPerformGeneric(kw, visTop, pres, systemApp, cfg, bid);
 		}
-		// 通用：全屏看图浮层（酷安/朋友圈等）——点一下关闭
-		if (systemApp) {
-			HBAppLog(@"system app: pop only");
-			if (HBPopNavChain(visTop)) { HBAppLog(@"-> pop(nav chain)"); return; }
-			HBAppLog(@"-> none(system)");
-			return;
-		}
-		if (HBTriggerAppTapGesture()) {
-			HBAppLog(@"-> generic image tap");
-			return;
-		}
-		// 普通 presented 控制器（微信朋友圈看图 WCImageFullScreenViewController 这类不在导航容器里的）
-		if (pres && pres.presentingViewController && !pres.isBeingDismissed && !HBIsOverlayVC(pres)) {
-			HBAppLog(@"-> dismiss presented %@", NSStringFromClass([pres class]));
-			[pres.presentingViewController dismissViewControllerAnimated:YES completion:nil];
-			return;
-		}
-		// 兜底优先于点控件：点错控件会消费掉请求
-		if (visTop && HBFallbackDirectPresented(visTop)) { HBAppLog(@"-> fallback direct"); return; }
-		if (HBTapBackControl()) { HBAppLog(@"-> tapped"); return; }
-		if (pres && pres.presentingViewController && !pres.isBeingDismissed) {
-			HBAppLog(@"-> dismiss %@", NSStringFromClass([pres class]));
-			[pres.presentingViewController dismissViewControllerAnimated:YES completion:nil];
-			return;
-		}
-		// 最内层导航栈；不可 pop（count==1）时沿父链继续找（设置：通用页内层栈只有 1 层）
-		if (HBPopNavChain(visTop)) return;
-		if (pres && HBCloseSelectors(pres)) { HBAppLog(@"-> close pres"); return; }
-		HBAppLog(@"-> none");
+		step = step ?: @"none";
+		HBRecord(bid, pageKey, mode, step);
+		[HBDiagnostics log:@"%@ mode=%@ page=%@ -> %@", bid, HBStringFromAppMode(mode), pageKey, step];
 	});
 }
 
