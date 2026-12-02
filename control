@@ -1,6 +1,6 @@
 Package: com.dafeiyu.homebackring
 Name: HomeBackRing
-Version: 3.15
+Version: 3.19
 Architecture: iphoneos-arm64
 Description: 覆盖 Home 键（金属环+中心）后松手 = 返回上一级
  .

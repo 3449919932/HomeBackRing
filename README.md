@@ -47,8 +47,8 @@ make clean && make package FINALPACKAGE=1                                 # root
 ```
 
 产物在 `packages/`：
-- `com.dafeiyu.homebackring_3.15_iphoneos-arm64e.deb`（roothide）
-- `com.dafeiyu.homebackring_3.15_iphoneos-arm64.deb`（rootless）
+- `com.dafeiyu.homebackring_3.19_iphoneos-arm64e.deb`（roothide）
+- `com.dafeiyu.homebackring_3.19_iphoneos-arm64.deb`（rootless）
 
 ## 实现
 - SpringBoard 侧：复刻 DVirtualHome 的手势框架，只创建一个 `UILongPressGestureRecognizer` 监听 Home 键碰环；
@@ -56,6 +56,11 @@ make clean && make package FINALPACKAGE=1                                 # root
   指纹认证期间（`_SBTransientOverlayPresentedEntity`）禁用。
 - App 侧：收键盘 → 关模态/导航容器 → 看图浮层的“点一下关闭”手势 → 返回类控件 → 导航栈 pop。
 - 无日志、无网络、不上传数据。
+
+## 3.19 说明
+- 系统应用（Bundle ID 以 com.apple. 开头）只做「收键盘 + pop 导航栈」；找不到可返回的栈时不执行任何动作，不会误关回主屏
+- 已实测通过：微信/QQ 聊天页、微信朋友圈看图（基本可用）、微信图片、酷安看图、抖音评论、Sileo 逐级返回、设置逐级返回、指纹支付不误触发
+- 代码内不再写任何日志文件
 
 ## 已知限制
 - 部分 App 的自定义浮层（如微信朋友圈看图）依赖私有手势结构，可能无法关闭或行为不稳定

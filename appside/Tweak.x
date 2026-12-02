@@ -124,20 +124,23 @@ static BOOL HBTapBackControl(void) {
 				}
 			}
 		}
-		NSString *label = (v.accessibilityLabel ?: @"").lowercaseString;
+		NSString *label = (v.accessibilityLabel ?: @"");
+		NSString *low = label.lowercaseString;
 		NSString *identifier = (v.accessibilityIdentifier ?: @"").lowercaseString;
 		BOOL closeLabel = [label containsString:@"返回"] || [label containsString:@"关闭"] ||
-			[label containsString:@"取消"] || [label containsString:@"back"] ||
-			[label containsString:@"close"] || [label containsString:@"cancel"] ||
+			[low containsString:@"back"] || [low containsString:@"close"] ||
 			[identifier containsString:@"back"] || [identifier containsString:@"close"] ||
 			[identifier containsString:@"dismiss"];
+		BOOL isBackBtn = [label isEqualToString:@"返回"] || [low isEqualToString:@"back"];
 		if (closeLabel && [v isKindOfClass:[UIControl class]]) {
-			[(UIControl *)v sendActionsForControlEvents:UIControlEventTouchUpInside];
-			return YES;
-		}
-		if ([v isKindOfClass:[UIButton class]] && closeLabel) {
-			[(UIButton *)v sendActionsForControlEvents:UIControlEventTouchUpInside];
-			return YES;
+			CGRect f = [v convertRect:v.bounds toView:v.window];
+			BOOL nearTop = (f.origin.y >= -10 && f.origin.y <= 140);
+			HBAppLog(@"ctrl %@ label=%@ y=%.0f nearTop=%d", NSStringFromClass([v class]), label, f.origin.y, nearTop ? 1 : 0);
+			// 只点顶部导航区的按钮，避免误点聊天工具栏里的“关闭/取消”
+			if (nearTop || isBackBtn) {
+				[(UIControl *)v sendActionsForControlEvents:UIControlEventTouchUpInside];
+				return YES;
+			}
 		}
 		for (UIView *sub in [v.subviews reverseObjectEnumerator]) [stack addObject:sub];
 	}
@@ -220,7 +223,7 @@ static BOOL HBIsImageBrowserLike(UIView *v, SEL action) {
 		if (n) {
 			NSString *a = [NSString stringWithUTF8String:n].lowercaseString;
 			if ([a containsString:@"tapsingle"] || [a containsString:@"taptosingle"] ||
-			    [a containsString:@"singletap"] || [a containsString:@"taptoclose"]) return YES;
+			    [a containsString:@"taptoclose"]) return YES;
 		}
 	}
 	return NO;
@@ -263,46 +266,6 @@ static BOOL HBTriggerAppTapGesture(void) {
 	return NO;
 }
 
-// 兜底 A：最后一次 present 的控制器还可见 → 直接关它
-static BOOL HBFallbackLastPresented(void) {
-	UIViewController *p = gLastPresented;
-	if (!p || p.isBeingDismissed) return NO;
-	if (!p.isViewLoaded || !p.view.window) return NO;
-	if (HBIsOverlayVC(p)) return NO;
-	HBAppLog(@"fallback lastPresented %@", NSStringFromClass([p class]));
-	if (p.presentingViewController) {
-		[p.presentingViewController dismissViewControllerAnimated:YES completion:nil];
-	} else {
-		[p dismissViewControllerAnimated:YES completion:nil];
-	}
-	return YES;
-}
-
-// 兜底 B：直接挂在 window 上的全屏浮层（不经过 rootViewController.view）→ 触发它的 tap 手势
-static BOOL HBFallbackOverlayTap(void) {
-	for (UIWindow *w in HBAllWindows()) {
-		if (w.hidden || w.alpha < 0.01) continue;
-		CGSize ws = w.bounds.size;
-		for (UIView *v in [w.subviews reverseObjectEnumerator]) {
-			if (v.hidden || v.alpha < 0.5) continue;
-			if (v == w.rootViewController.view) continue;
-			if (v.frame.size.width < ws.width - 1 || v.frame.size.height < ws.height - 1) continue;
-			if (HBLooksSystemView(v)) continue;
-			for (UIGestureRecognizer *gr in v.gestureRecognizers) {
-				if (![gr isKindOfClass:[UITapGestureRecognizer class]] || !gr.enabled) continue;
-				id target = nil;
-				SEL sel = HBGestureAction(gr, &target);
-				HBAppLog(@"overlay tap %@ sel=%s", NSStringFromClass([v class]), sel ? sel_getName(sel) : "NULL");
-				if (target && sel) {
-					((void (*)(id, SEL, id))objc_msgSend)(target, sel, gr);
-					return YES;
-				}
-			}
-		}
-	}
-	return NO;
-}
-
 // 兜底 C：可见控制器的 presented 直接 dismiss
 static BOOL HBFallbackDirectPresented(UIViewController *vc) {
 	UIViewController *p = vc.presentedViewController;
@@ -319,6 +282,7 @@ static void HBHandle(void) {
 		gLastHandle = now;
 		UIApplication *app = [UIApplication sharedApplication];
 		if (!app || app.applicationState != UIApplicationStateActive) return;
+		BOOL systemApp = [[NSBundle mainBundle].bundleIdentifier hasPrefix:@"com.apple."];
 
 		if (HBKeyboardOnScreen()) {
 			[app sendAction:@selector(resignFirstResponder) to:nil from:nil forEvent:nil];
@@ -358,6 +322,12 @@ static void HBHandle(void) {
 			return;
 		}
 		// 通用：全屏看图浮层（酷安/朋友圈等）——点一下关闭
+		if (systemApp) {
+			HBAppLog(@"system app: pop only");
+			if (HBPopNavChain(visTop)) { HBAppLog(@"-> pop(nav chain)"); return; }
+			HBAppLog(@"-> none(system)");
+			return;
+		}
 		if (HBTriggerAppTapGesture()) {
 			HBAppLog(@"-> generic image tap");
 			return;
@@ -369,10 +339,7 @@ static void HBHandle(void) {
 			return;
 		}
 		// 兜底优先于点控件：点错控件会消费掉请求
-		if (HBFallbackLastPresented() || HBFallbackOverlayTap() || (visTop && HBFallbackDirectPresented(visTop))) {
-			HBAppLog(@"-> fallback closed");
-			return;
-		}
+		if (visTop && HBFallbackDirectPresented(visTop)) { HBAppLog(@"-> fallback direct"); return; }
 		if (HBTapBackControl()) { HBAppLog(@"-> tapped"); return; }
 		if (pres && pres.presentingViewController && !pres.isBeingDismissed) {
 			HBAppLog(@"-> dismiss %@", NSStringFromClass([pres class]));

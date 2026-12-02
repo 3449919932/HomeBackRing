@@ -322,7 +322,7 @@ static inline void ResetGestureRecognizers(SBHomeHardwareButtonGestureRecognizer
 
 
 %ctor {
-	HBLog(@"===== HomeBackRing 3.15 loaded =====");
+	HBLog(@"===== HomeBackRing 3.17 loaded =====");
 	%init();
 	hbHookPressClasses();
 	hbHookNativeActions();
