@@ -64,6 +64,7 @@ make clean && make package FINALPACKAGE=1 THEOS_PLATFORM_DEB_COMPRESSION_TYPE=gz
 - `plutil -lint`：Root.plist / Info.plist / PreferenceLoader 入口全部通过
 - HBConfig 逻辑单元测试（macOS Foundation 环境）：默认值、未知策略、Profile、页面规则、适配器开关、黑名单、仅已配置模式、resetAll，全部通过
 - deb 内容检查：rootless（`/var/jb/...`）与 roothide（顶层 `Library/...`）路径正确，含 prefs bundle 与 PreferenceLoader 入口
+- 权限检查：PreferenceLoader 入口、bundle `Info.plist`、`Root.plist` 均为 644；`HomeBackRingPrefs` 为 755。Settings 以 mobile 用户运行，600 的 plist 会导致入口不显示（已用 Makefile `before-package` 强制 `a+rX`，防止本机 umask 再次产出 600 文件）
 
 ## 未做 / 待实机
 - M3 适配器（WeChatPhoto / WeChatChat / Coolapk / DouyinComment）

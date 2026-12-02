@@ -12,6 +12,8 @@
 
 安装后 respring 一次；设置入口为「设置 → HomeBackRing」。
 
+> 如果入口不显示但碰环仍有效，先确认已安装 roothide 版 `preferenceloader`；另外设置页的 `HomeBackRing.plist`、`HomeBackRingPrefs.bundle/Info.plist`、`Root.plist` 必须是 644 权限（本包已强制修正，旧包为 600 时 Settings 以 mobile 用户读不到，入口会直接消失）。
+
 ## 新增
 
 - 设置页：总开关 / 原生优先 / 未知 App 安全模式 / 全局模式
