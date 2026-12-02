@@ -32,6 +32,12 @@ static BOOL HBRespring(void) {
 	return _specifiers;
 }
 
+// 兜底：即使 PreferenceLoader 的 PostNotification 没发 Darwin 通知，也保证热加载
+- (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
+	[super setPreferenceValue:value specifier:specifier];
+	[HBConfig postSettingsChanged];
+}
+
 #pragma mark - 手动添加
 
 - (void)manualAddBundleId:(id)sender {
