@@ -108,6 +108,11 @@
 			<string>3.19 通用（全部 App 生效）</string>
 			<string>仅已配置 App 生效</string>
 		</array>
+		<key>validTitles</key>
+		<array>
+			<string>3.19 通用（全部 App 生效）</string>
+			<string>仅已配置 App 生效</string>
+		</array>
 		<key>PostNotification</key>
 		<string>com.dafeiyu.homebackring.settingschanged</string>
 	</dict>

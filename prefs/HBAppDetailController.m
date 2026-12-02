@@ -77,6 +77,8 @@
 	            forKey:@"validValues"];
 	[mode setProperty:@[ @"跟随全局", @"通用（3.19）", @"仅原生", @"安全停止", @"禁用" ]
 	            forKey:@"titles"];
+	[mode setProperty:@[ @"跟随全局", @"通用（3.19）", @"仅原生", @"安全停止", @"禁用" ]
+	            forKey:@"validTitles"];
 	[mode setProperty:@(HBAppModeInherit) forKey:@"default"];
 	[specs addObject:mode];
 
