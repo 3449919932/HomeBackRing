@@ -17,7 +17,7 @@
 ### M2 设置页（prefs/）
 - PreferenceLoader bundle：`HomeBackRingPrefs`，入口 `/Library/PreferenceLoader/Preferences/HomeBackRing.plist`
 - 页面：
-  - `HBRootListController`：总开关、全局模式、应用入口、诊断、导入导出、恢复默认、重启 SpringBoard
+  - `HB4RootListController`：总开关、全局模式、应用入口、诊断、导入导出、恢复默认、重启 SpringBoard
   - `HBAppListController`：LSApplicationWorkspace 自动发现已安装 App，搜索、系统 App 显示开关、图标
   - `HBAppDetailController`：每 App 模式、适配器开关、页面规则入口、黑名单、重置
   - `HBPageRulesController`：新增/编辑/左滑删除页面规则

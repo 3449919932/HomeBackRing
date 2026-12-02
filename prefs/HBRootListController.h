@@ -1,4 +1,4 @@
 #import <Preferences/Preferences.h>
 
-@interface HBRootListController : PSListController
+@interface HB4RootListController : PSListController
 @end

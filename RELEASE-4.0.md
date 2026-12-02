@@ -9,6 +9,7 @@
 - 根因：prefs bundle 之前用 `-fno-autolink` + `-undefined dynamic_lookup` 链接，Preferences 符号是 flat-namespace 绑定；iOS 16 dyld 解析失败
 - 修复：改为正常链接 `Preferences.framework`，仓库内 vendored `Preferences.tbd` 提供 `PSListController._specifiers`、`PSSpecifier.action` 等私有 ivar 符号；包内 flat-namespace 绑定数为 0
 - 版本：`4.0.1`；只动 prefs bundle 链接方式，未改 3.19 返回链
+- 根控制器类名改为 `HB4RootListController`，避免与 CepheiPrefs 等插件的同名类冲突
 - 安装：覆盖安装后 respring
 
 ## 包

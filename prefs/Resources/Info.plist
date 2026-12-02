@@ -19,6 +19,6 @@
 	<key>CFBundleVersion</key>
 	<string>4.0</string>
 	<key>NSPrincipalClass</key>
-	<string>HBRootListController</string>
+	<string>HB4RootListController</string>
 </dict>
 </plist>

@@ -18,7 +18,7 @@ static BOOL HBRespring(void) {
 	return NO;
 }
 
-@implementation HBRootListController
+@implementation HB4RootListController
 
 - (void)viewDidLoad {
 	[super viewDidLoad];
