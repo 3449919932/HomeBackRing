@@ -1,18 +1,28 @@
-# HomeBackRing 4.0 — M1/M2 Release 说明
+# HomeBackRing 4.0 / 4.0.1 — M1/M2 Release 说明
 
 发布日期：2026-12-02
 基线：3.19（稳定返回逻辑未改动）
+
+## 4.0.1 热修复（当前交付）
+
+- 修复：设置入口能显示，但点进去报 `未能载入软件包 “HomeBackRingPrefs.bundle”` / `bad bind opcode 0x00`
+- 根因：prefs bundle 之前用 `-fno-autolink` + `-undefined dynamic_lookup` 链接，Preferences 符号是 flat-namespace 绑定；iOS 16 dyld 解析失败
+- 修复：改为正常链接 `Preferences.framework`，仓库内 vendored `Preferences.tbd` 提供 `PSListController._specifiers`、`PSSpecifier.action` 等私有 ivar 符号；包内 flat-namespace 绑定数为 0
+- 版本：`4.0.1`；只动 prefs bundle 链接方式，未改 3.19 返回链
+- 安装：覆盖安装后 respring
 
 ## 包
 
 | 包 | 用途 |
 |---|---|
-| `com.dafeiyu.homebackring_4.0_iphoneos-arm64e.deb` | rootHide（roothide） |
-| `com.dafeiyu.homebackring_4.0_iphoneos-arm64.deb` | rootless（Dopamine 等） |
+| `com.dafeiyu.homebackring_4.0.1_iphoneos-arm64e.deb` | rootHide（roothide） |
+| `com.dafeiyu.homebackring_4.0.1_iphoneos-arm64.deb` | rootless（Dopamine 等） |
 
 安装后 respring 一次；设置入口为「设置 → HomeBackRing」。
 
 > 如果入口不显示但碰环仍有效，先确认已安装 roothide 版 `preferenceloader`；另外设置页的 `HomeBackRing.plist`、`HomeBackRingPrefs.bundle/Info.plist`、`Root.plist` 必须是 644 权限（本包已强制修正，旧包为 600 时 Settings 以 mobile 用户读不到，入口会直接消失）。
+>
+> 如果入口已显示、点进去报 `未能载入软件包 “HomeBackRingPrefs.bundle”` / `bad bind opcode 0x00`，说明装的是旧构建：旧 bundle 用 `-undefined dynamic_lookup` 产生 flat-namespace 绑定。本版已改为正常链接 `Preferences`（two-level bind），重装本包并 respring 即可。
 
 ## 新增
 

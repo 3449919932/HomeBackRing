@@ -1,6 +1,6 @@
 Package: com.dafeiyu.homebackring
 Name: HomeBackRing
-Version: 4.0
+Version: 4.0.1
 Architecture: iphoneos-arm64
 Description: 覆盖 Home 键（金属环+中心）后松手 = 返回上一级
  .
@@ -10,6 +10,7 @@ Description: 覆盖 Home 键（金属环+中心）后松手 = 返回上一级
  .
  支持系统：iOS 15.0 及以上（开发与实测环境为 iPhone SE3 / iOS 16.1；iOS 15 为理论支持，未实机验证）
  行为：碰环松手→返回上一级（键盘弹出时先收键盘）；按压回主页、双击多任务、长按等保持系统原生。
+ 4.0.1 修复：设置页 PreferenceBundle 改为正常链接 Preferences，修复 iOS 16 上 bad bind opcode 0x00 导致设置页打不开。
  4.0 新增：设置页（总开关 / 原生优先 / 未知 App 安全模式 / 按 App 模式 / 页面级规则 /
  黑名单 / 适配器开关 / 诊断 / 配置导入导出）。默认行为与 3.19 完全一致，配置即时热加载。
  架构：dylib 双架构 arm64 + arm64e。

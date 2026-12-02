@@ -13,10 +13,10 @@ HomeBackRingPrefs_FILES = HBRootListController.m \
                           HBAppScanner.m \
                           ../shared/HBConfig.m
 HomeBackRingPrefs_INSTALL_PATH = /Library/PreferenceBundles
-# Preferences 是私有框架，Xcode 自带 SDK 里没有；运行时由“设置”进程提供符号。
-# 关闭 clang modules 的自动链接，再用 dynamic_lookup 让链接通过（本机与 CI 都不再依赖私有 SDK）。
-HomeBackRingPrefs_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -I../shared -fno-autolink
-HomeBackRingPrefs_FRAMEWORKS = UIKit Foundation
-HomeBackRingPrefs_LDFLAGS = -undefined dynamic_lookup
+# Preferences 是私有框架，Xcode 自带 SDK 里没有；仓库内 vendored .tbd 提供链接信息。
+# 必须正常链接 Preferences（two-level bind），不要再用 dynamic_lookup 产生 flat-namespace 绑定。
+HomeBackRingPrefs_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -I../shared
+HomeBackRingPrefs_FRAMEWORKS = UIKit Foundation Preferences
+HomeBackRingPrefs_LDFLAGS = -F$(THEOS_PROJECT_DIR)/vendor/Preferences
 
 include $(THEOS_MAKE_PATH)/bundle.mk

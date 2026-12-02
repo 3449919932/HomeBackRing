@@ -56,7 +56,7 @@ make clean && make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide THEOS_PL
 make clean && make package FINALPACKAGE=1 THEOS_PLATFORM_DEB_COMPRESSION_TYPE=gzip
 ```
 
-- 设置 bundle 不链接 `Preferences` 私有框架：`-fno-autolink` + `-undefined dynamic_lookup`，符号由“设置”进程运行时提供；本机与 CI 都不再依赖私有 SDK
+- 设置 bundle **正常链接** `Preferences` 私有框架：仓库内 `vendor/Preferences/Preferences.framework/Preferences.tbd` 提供链接存根（含 `PSListController._specifiers`、`PSSpecifier.action` 两个 ivar）。不要再改回 `-fno-autolink` + `-undefined dynamic_lookup`，否则会产生 flat-namespace 绑定，iOS 16 dyld 报 `bad bind opcode 0x00`
 - 若机器有 `xz/lzma`，可去掉 `THEOS_PLATFORM_DEB_COMPRESSION_TYPE=gzip`
 
 ## 已做验证
@@ -65,6 +65,7 @@ make clean && make package FINALPACKAGE=1 THEOS_PLATFORM_DEB_COMPRESSION_TYPE=gz
 - HBConfig 逻辑单元测试（macOS Foundation 环境）：默认值、未知策略、Profile、页面规则、适配器开关、黑名单、仅已配置模式、resetAll，全部通过
 - deb 内容检查：rootless（`/var/jb/...`）与 roothide（顶层 `Library/...`）路径正确，含 prefs bundle 与 PreferenceLoader 入口
 - 权限检查：PreferenceLoader 入口、bundle `Info.plist`、`Root.plist` 均为 644；`HomeBackRingPrefs` 为 755。Settings 以 mobile 用户运行，600 的 plist 会导致入口不显示（已用 Makefile `before-package` 强制 `a+rX`，防止本机 umask 再次产出 600 文件）
+- 动态绑定检查：两个包内的 `HomeBackRingPrefs` 都链接 `/System/Library/PrivateFrameworks/Preferences.framework/Preferences`，`dyld_info -fixups` 中 flat-namespace 绑定数为 0；全部 Preferences 符号为 two-level（`Preferences/_OBJC_CLASS_$_PSListController` 等）
 
 ## 未做 / 待实机
 - M3 适配器（WeChatPhoto / WeChatChat / Coolapk / DouyinComment）
