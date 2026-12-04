@@ -30,12 +30,12 @@
 - (NSString *)hb_modeTitle:(HBAppMode)mode {
 	switch (mode) {
 		case HBAppModeInherit: return @"跟随 App";
-		case HBAppModeGeneric: return @"通用（3.19）";
+		case HBAppModeGeneric: return @"通用";
 		case HBAppModeNativeOnly: return @"仅原生";
 		case HBAppModeSafeStop: return @"安全停止";
 		case HBAppModeDisabled: return @"禁用";
 	}
-	return @"通用（3.19）";
+	return @"通用";
 }
 
 - (NSArray *)hb_buildSpecifiers {

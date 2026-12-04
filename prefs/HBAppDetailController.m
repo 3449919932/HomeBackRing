@@ -3,6 +3,7 @@
 #import "HBPageRulesController.h"
 #import "HBConfig.h"
 #import "HBAppScanner.h"
+#import "HBChoiceController.h"
 
 @interface HBAppDetailController ()
 @property (nonatomic, copy) NSString *resolvedBundleId;
@@ -57,36 +58,45 @@
 
 	PSSpecifier *info = [PSSpecifier groupSpecifierWithName:@"应用信息"];
 	[specs addObject:info];
-	PSSpecifier *bidRow = [PSSpecifier preferenceSpecifierNamed:@"Bundle ID" target:self set:NULL get:NULL detail:nil cell:PSTitleValueCell edit:nil];
+	PSSpecifier *bidRow = [PSSpecifier preferenceSpecifierNamed:@"Bundle ID" target:self
+	                                                       set:NULL get:@selector(hb_valueBundleId:)
+	                                                    detail:nil cell:PSTitleValueCell edit:nil];
 	[bidRow setProperty:bid forKey:@"value"];
 	[specs addObject:bidRow];
 
-	PSSpecifier *effective = [PSSpecifier preferenceSpecifierNamed:@"当前有效模式" target:self set:NULL get:NULL detail:nil cell:PSTitleValueCell edit:nil];
+	PSSpecifier *effective = [PSSpecifier preferenceSpecifierNamed:@"当前生效模式" target:self
+	                                                           set:NULL get:@selector(hb_valueEffectiveMode:)
+	                                                        detail:nil cell:PSTitleValueCell edit:nil];
 	[effective setProperty:HBStringFromAppMode([[HBConfig sharedConfig] effectiveModeForBundle:bid]) forKey:@"value"];
 	[specs addObject:effective];
 
-	PSSpecifier *modeGroup = [PSSpecifier groupSpecifierWithName:@"返回模式"];
-	[modeGroup setProperty:@"“跟随全局”＝用设置首页的全局模式。“仅原生”只收键盘 + pop 导航栈，不做看图/按钮启发式。“安全停止”什么都不做，适合容易误触的 App。“禁用”等同拉黑。" forKey:@"footerText"];
+	PSSpecifier *modeGroup = [PSSpecifier groupSpecifierWithName:@"返回方式"];
+	[modeGroup setProperty:@"跟随全局最省心；某个 App 误触发时改成“仅原生”；不想让它响应可改成“禁用”。" forKey:@"footerText"];
 	[specs addObject:modeGroup];
 
 	PSSpecifier *mode = [PSSpecifier preferenceSpecifierNamed:@"返回策略" target:self
-	                                                        set:@selector(hb_setMode:forSpecifier:)
-	                                                        get:@selector(hb_getMode:)
-	                                                     detail:nil cell:PSLinkListCell edit:nil];
-	[mode setProperty:@[ @(HBAppModeInherit), @(HBAppModeGeneric), @(HBAppModeNativeOnly), @(HBAppModeSafeStop), @(HBAppModeDisabled) ]
-	            forKey:@"validValues"];
-	[mode setProperty:@[ @"跟随全局", @"通用（3.19）", @"仅原生", @"安全停止", @"禁用" ]
-	            forKey:@"titles"];
-	[mode setProperty:@[ @"跟随全局", @"通用（3.19）", @"仅原生", @"安全停止", @"禁用" ]
-	            forKey:@"validTitles"];
-	[mode setProperty:@(HBAppModeInherit) forKey:@"default"];
+	                                                       set:NULL get:@selector(hb_valueModeTitle:)
+	                                                    detail:[HBChoiceController class]
+	                                                      cell:PSLinkCell edit:nil];
+	[mode setProperty:bid forKey:@"hbBundleId"];
 	[specs addObject:mode];
 
-	PSSpecifier *adapterGroup = [PSSpecifier groupSpecifierWithName:@"适配器开关"];
-	[adapterGroup setProperty:@"默认全开＝3.19 顺序：关模态导航 → 全屏看图 tap → 顶部返回按钮。关掉某项可定位误触，但会降低通用性。专用适配器（微信/酷安/抖音）在 4.1 接入，当前不影响行为。" forKey:@"footerText"];
-	[specs addObject:adapterGroup];
+	PSSpecifier *adGroup = [PSSpecifier groupSpecifierWithName:@"广告处理"];
+	[adGroup setProperty:@"只影响碰环触发的开屏广告跳过；视频、网页、登录页不会被处理。打开后此 App 不再跳过广告。" forKey:@"footerText"];
+	[specs addObject:adGroup];
+	PSSpecifier *adOff = [PSSpecifier preferenceSpecifierNamed:@"此 App 关闭广告跳过" target:self
+	                                                     set:@selector(hb_setAdSkipOff:forSpecifier:)
+	                                                     get:@selector(hb_getAdSkipOff:)
+	                                                  detail:nil cell:PSSwitchCell edit:nil];
+	[specs addObject:adOff];
 
-	PSSpecifier *nativeRow = [PSSpecifier preferenceSpecifierNamed:@"原生返回（内置）" target:self set:NULL get:NULL detail:nil cell:PSTitleValueCell edit:nil];
+	PSSpecifier *advGroup = [PSSpecifier groupSpecifierWithName:@"高级"];
+	[advGroup setProperty:@"一般不用改。关闭某项可以定位误触发，但会降低兼容性。" forKey:@"footerText"];
+	[specs addObject:advGroup];
+
+	PSSpecifier *nativeRow = [PSSpecifier preferenceSpecifierNamed:@"原生返回（内置）" target:self
+	                                                          set:NULL get:@selector(hb_valueNative:)
+	                                                       detail:nil cell:PSTitleValueCell edit:nil];
 	[nativeRow setProperty:@"收键盘 → pop 导航栈" forKey:@"value"];
 	[specs addObject:nativeRow];
 
@@ -104,13 +114,6 @@
 		[specs addObject:row];
 	}
 
-	NSArray *reserved = @[ @"微信朋友圈看图", @"微信聊天", @"酷安看图", @"抖音评论区" ];
-	for (NSString *title in reserved) {
-		PSSpecifier *row = [PSSpecifier preferenceSpecifierNamed:title target:self set:NULL get:NULL detail:nil cell:PSTitleValueCell edit:nil];
-		[row setProperty:@"4.1 适配器（未启用）" forKey:@"value"];
-		[specs addObject:row];
-	}
-
 	NSMutableDictionary *profile = [self hb_profile];
 	NSArray *rules = profile[@"PageRules"];
 	PSSpecifier *rulesRow = [PSSpecifier preferenceSpecifierNamed:[NSString stringWithFormat:@"页面级规则（%lu）", (unsigned long)rules.count]
@@ -122,24 +125,34 @@
 	if (name.length) [rulesRow setProperty:name forKey:@"hbAppName"];
 	[specs addObject:rulesRow];
 
-	PSSpecifier *blacklistGroup = [PSSpecifier groupSpecifierWithName:@"黑名单"];
-	PSSpecifier *blacklistSwitch = [PSSpecifier preferenceSpecifierNamed:@"完全禁用（加入黑名单）" target:self
-	                                                              set:@selector(hb_setBlacklisted:forSpecifier:)
-	                                                              get:@selector(hb_getBlacklisted:)
-	                                                           detail:nil cell:PSSwitchCell edit:nil];
-	[specs addObject:blacklistGroup];
-	[specs addObject:blacklistSwitch];
-
-	PSSpecifier *dangerGroup = [PSSpecifier groupSpecifierWithName:@"操作"];
 	PSSpecifier *resetRow = [PSSpecifier preferenceSpecifierNamed:@"重置此 App 配置" target:self set:NULL get:NULL detail:nil cell:PSButtonCell edit:nil];
 	resetRow->action = @selector(hb_resetApp:);
 	resetRow.buttonAction = @selector(hb_resetApp:);
-	[specs addObject:dangerGroup];
 	[specs addObject:resetRow];
 	return specs;
 }
 
 #pragma mark - getter / setter
+
+- (id)hb_valueBundleId:(PSSpecifier *)spec {
+	return [self hb_bundleId] ?: @"-";
+}
+
+- (id)hb_valueEffectiveMode:(PSSpecifier *)spec {
+	return HBStringFromAppMode([[HBConfig sharedConfig] effectiveModeForBundle:[self hb_bundleId]]);
+}
+
+- (id)hb_valueModeTitle:(PSSpecifier *)spec {
+	NSMutableDictionary *p = [self hb_profile];
+	NSNumber *m = p[@"Mode"];
+	NSInteger mode = m ? [m integerValue] : (NSInteger)HBAppModeInherit;
+	NSArray *titles = @[ @"跟随全局", @"通用", @"仅原生", @"安全停止", @"禁用" ];
+	return (mode >= 0 && mode < (NSInteger)titles.count) ? titles[mode] : @"跟随全局";
+}
+
+- (id)hb_valueNative:(PSSpecifier *)spec {
+	return @"收键盘 → pop 导航栈";
+}
 
 - (id)hb_getMode:(PSSpecifier *)spec {
 	NSMutableDictionary *p = [self hb_profile];
@@ -173,19 +186,14 @@
 	[self hb_rebuild];
 }
 
-- (id)hb_getBlacklisted:(PSSpecifier *)spec {
-	return @([[HBConfig sharedConfig] isBlacklisted:[self hb_bundleId]]);
+- (id)hb_getAdSkipOff:(PSSpecifier *)spec {
+	return @([self.hb_profile[@"AdSkipOff"] boolValue]);
 }
 
-- (void)hb_setBlacklisted:(id)value forSpecifier:(PSSpecifier *)spec {
-	NSMutableArray *list = [NSMutableArray arrayWithArray:[[HBConfig sharedConfig] blacklist]];
-	NSString *bid = [self hb_bundleId];
-	if ([value boolValue]) {
-		if (![list containsObject:bid]) [list addObject:bid];
-	} else {
-		[list removeObject:bid];
-	}
-	[HBConfig setBlacklist:list.copy];
+- (void)hb_setAdSkipOff:(id)value forSpecifier:(PSSpecifier *)spec {
+	NSMutableDictionary *p = [self hb_profile];
+	p[@"AdSkipOff"] = @([value boolValue]);
+	[HBConfig setProfile:p forBundle:[self hb_bundleId]];
 	[self hb_rebuild];
 }
 
@@ -193,16 +201,13 @@
 
 - (void)hb_resetApp:(id)sender {
 	UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"重置此 App"
-	                                                              message:@"会删除该 App 的模式、页面规则与黑名单标记，恢复为跟随全局。"
+	                                                              message:@"会删除该 App 的模式与页面规则，恢复为跟随全局。"
 	                                                       preferredStyle:UIAlertControllerStyleAlert];
 	[alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
 	__weak typeof(self) weakSelf = self;
 	[alert addAction:[UIAlertAction actionWithTitle:@"重置" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
 		NSString *bid = [weakSelf hb_bundleId];
 		[HBConfig removeProfileForBundle:bid];
-		NSMutableArray *list = [NSMutableArray arrayWithArray:[[HBConfig sharedConfig] blacklist]];
-		[list removeObject:bid];
-		[HBConfig setBlacklist:list.copy];
 		[weakSelf hb_rebuild];
 	}]];
 	[self presentViewController:alert animated:YES completion:nil];

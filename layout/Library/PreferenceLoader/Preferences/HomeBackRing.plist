@@ -10,6 +10,8 @@
 		<string>PSLinkCell</string>
 		<key>detail</key>
 		<string>HB4RootListController</string>
+		<key>icon</key>
+		<string>HomeBackRing@2x.png</string>
 		<key>isController</key>
 		<true/>
 		<key>label</key>

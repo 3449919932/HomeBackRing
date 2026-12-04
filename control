@@ -1,20 +1,15 @@
 Package: com.dafeiyu.homebackring
 Name: HomeBackRing
-Version: 4.0.1
+Version: 4.0.23.25
 Architecture: iphoneos-arm64
-Description: 覆盖 Home 键（金属环+中心）后松手 = 返回上一级
+Description: 碰 Home 键即可返回上一级，按压等系统原生操作保持不变
  .
- 适用设备：仅限「固态/压感」Home 键机型 —— iPhone 7 / 8 / 8 Plus、iPhone SE 2 / SE 3
- 不适用：机械式 Home 键设备（iPad 全系、iPhone 6s 及更早）没有电容覆盖检测，
- 碰环手势物理上无法识别，装上也不会有反应；其它全面屏机型无 Home 键同样不适用。
+ 固态压感 Home 键（iPhone 7/8/8Plus、SE2/SE3）：碰金属环后松手返回。
+ 机械 Home 键（iPhone 5s/6/6s/SE1、iPad）：短按返回、长按回主页、锁屏短按进主页。
+ 自动识别设备类型，也可在设置里手动切换。iOS 15 及以上。
  .
- 支持系统：iOS 15.0 及以上（开发与实测环境为 iPhone SE3 / iOS 16.1；iOS 15 为理论支持，未实机验证）
- 行为：碰环松手→返回上一级（键盘弹出时先收键盘）；按压回主页、双击多任务、长按等保持系统原生。
- 4.0.1 修复：设置页 PreferenceBundle 改为正常链接 Preferences，修复 iOS 16 上 bad bind opcode 0x00 导致设置页打不开。
- 4.0 新增：设置页（总开关 / 原生优先 / 未知 App 安全模式 / 按 App 模式 / 页面级规则 /
- 黑名单 / 适配器开关 / 诊断 / 配置导入导出）。默认行为与 3.19 完全一致，配置即时热加载。
- 架构：dylib 双架构 arm64 + arm64e。
- 日志：默认不写文件；仅开启诊断模式时记录最近事件，可在设置页清空/导出。
+ 设置包含快速设置、应用管理、广告跳过、诊断与日志、高级、使用说明。
+ 支持 rootless 与 roothide，配置修改即时生效。
 Maintainer: 大飞鱼
 Author: 大飞鱼
 Section: Tweaks

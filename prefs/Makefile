@@ -4,14 +4,20 @@ include $(THEOS)/makefiles/common.mk
 
 BUNDLE_NAME = HomeBackRingPrefs
 HomeBackRingPrefs_FILES = HBRootListController.m \
+                          HBSettingsGroupController.m \
+                          HBUIHelper.m \
                           HBAppListController.m \
                           HBAppDetailController.m \
                           HBPageRulesController.m \
-                          HBBlacklistController.m \
                           HBAdapterStatusController.m \
+                          HBSelfCheckController.m \
+                          HBAdSkipController.m \
                           HBImportExportController.m \
+                          HBHelpController.m \
                           HBAppScanner.m \
-                          ../shared/HBConfig.m
+                          HBChoiceController.m \
+                          ../shared/HBConfig.m \
+                          ../shared/HBDeviceInfo.m
 HomeBackRingPrefs_INSTALL_PATH = /Library/PreferenceBundles
 # Preferences 是私有框架，Xcode 自带 SDK 里没有；仓库内 vendored .tbd 提供链接信息。
 # 必须正常链接 Preferences（two-level bind），不要再用 dynamic_lookup 产生 flat-namespace 绑定。

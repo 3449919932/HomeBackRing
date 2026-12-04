@@ -1,7 +1,8 @@
-// HomeBackRing 4.0 — 适配器运行状态（最近碰环事件）
+// HomeBackRing 4.0.22.4 — 适配器运行状态（最近碰环事件）
 #import "HBAdapterStatusController.h"
 #import "HBConfig.h"
 #import "HBAppScanner.h"
+#import "HBUIHelper.h"
 
 @implementation HBAdapterStatusController
 
@@ -17,6 +18,10 @@
 	[self hb_rebuild];
 }
 
+static NSString *HBEventString(id value) {
+	return [value isKindOfClass:[NSString class]] ? value : @"-";
+}
+
 - (NSArray *)hb_buildSpecifiers {
 	NSMutableArray *specs = [NSMutableArray array];
 
@@ -28,20 +33,32 @@
 	}
 	[specs addObject:group];
 
-	NSArray *events = [[HBDiagnostics recentEvents] reverseObjectEnumerator].allObjects;
-	if (!events.count) {
+	NSArray *rawEvents = [HBDiagnostics recentEvents];
+	NSMutableArray *events = [NSMutableArray array];
+	for (id event in rawEvents) {
+		if ([event isKindOfClass:[NSDictionary class]]) [events addObject:event];
+	}
+	NSArray *display = [[events reverseObjectEnumerator] allObjects];
+	NSUInteger total = display.count;
+	if (!display.count) {
 		PSSpecifier *empty = [PSSpecifier preferenceSpecifierNamed:@"（暂无记录）" target:self set:NULL get:NULL detail:nil cell:PSTitleValueCell edit:nil];
 		[empty setProperty:@"碰环一次后刷新" forKey:@"value"];
 		[specs addObject:empty];
 	}
-	for (NSDictionary *ev in events) {
-		NSString *bid = ev[@"b"] ?: @"?";
+	for (NSUInteger i = 0; i < display.count; i++) {
+		NSDictionary *ev = display[i];
+		NSString *bid = HBEventString(ev[@"b"]);
 		NSString *name = [[HBAppScanner sharedScanner] displayNameForBundleId:bid];
-		NSString *time = ev[@"t"] ?: @"-";
+		NSString *time = HBEventString(ev[@"t"]);
 		NSString *label = [NSString stringWithFormat:@"%@  %@", time, name];
-		NSString *value = [NSString stringWithFormat:@"%@ → %@", ev[@"m"] ?: @"?", ev[@"r"] ?: @"-"];
+		if (![[name lowercaseString] isEqualToString:[bid lowercaseString]]) {
+			label = [NSString stringWithFormat:@"%@  %@ (%@)", time, name, bid];
+		}
+		NSString *value = [NSString stringWithFormat:@"%@ → %@", HBEventString(ev[@"m"]), HBEventString(ev[@"r"])];
 		PSSpecifier *row = [PSSpecifier preferenceSpecifierNamed:label target:self set:NULL get:NULL detail:nil cell:PSTitleValueCell edit:nil];
 		[row setProperty:value forKey:@"value"];
+		// 列表倒序显示，这里保存原数组下标供左滑删除使用。
+		[row setProperty:@(total - 1 - i) forKey:@"hbEventIndex"];
 		[specs addObject:row];
 	}
 
@@ -50,8 +67,13 @@
 	refresh.buttonAction = @selector(hb_refresh:);
 	[specs addObject:refresh];
 
+	PSSpecifier *clear = [PSSpecifier preferenceSpecifierNamed:@"清空碰环记录" target:self set:NULL get:NULL detail:nil cell:PSButtonCell edit:nil];
+	clear->action = @selector(hb_clearEvents:);
+	clear.buttonAction = @selector(hb_clearEvents:);
+	[specs addObject:clear];
+
 	PSSpecifier *footer = [PSSpecifier groupSpecifierWithName:@""];
-	[footer setProperty:@"pageKey 形如「顶层控制器|导航容器|presented|keyWindow」。专用适配器（微信/酷安/抖音）4.1 接入后，这里会显示具体命中的适配器名。" forKey:@"footerText"];
+	[footer setProperty:@"左滑单条记录可删除；「清空碰环记录」会删除全部记录（不影响诊断日志）。如果清除时仍然闪退，请在自检页导出异常报告。" forKey:@"footerText"];
 	[specs addObject:footer];
 	return specs;
 }
@@ -61,8 +83,48 @@
 }
 
 - (void)hb_rebuild {
-	_specifiers = [[self hb_buildSpecifiers] mutableCopy];
-	[self reload];
+	[HBUIHelper reloadController:self rebuild:^{
+		_specifiers = [[self hb_buildSpecifiers] mutableCopy];
+	}];
+}
+
+#pragma mark - 删除记录
+
+- (void)hb_clearEvents:(id)sender {
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"清空碰环记录"
+	                                                              message:@"会删除全部最近碰环记录，诊断日志保留。确定清空？"
+	                                                       preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+	__weak typeof(self) weakSelf = self;
+	[alert addAction:[UIAlertAction actionWithTitle:@"清空" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+		[HBDiagnostics clearEvents];
+		[weakSelf hb_rebuild];
+	}]];
+	[self presentViewController:alert animated:YES completion:nil];
+}
+
+- (PSSpecifier *)hb_safeSpecifierAtIndexPath:(NSIndexPath *)indexPath {
+	@try {
+		return [self specifierAtIndexPath:indexPath];
+	} @catch (NSException *exception) {
+		[HBUIHelper logException:exception context:@"HBAdapterStatus specifierAtIndexPath"];
+		return nil;
+	}
+}
+
+- (UITableViewCellEditingStyle)tableView:(UITableView *)tableView editingStyleForRowAtIndexPath:(NSIndexPath *)indexPath {
+	PSSpecifier *spec = [self hb_safeSpecifierAtIndexPath:indexPath];
+	return [spec propertyForKey:@"hbEventIndex"] ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone;
+}
+
+- (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)editingStyle forRowAtIndexPath:(NSIndexPath *)indexPath {
+	if (editingStyle != UITableViewCellEditingStyleDelete) return;
+	PSSpecifier *spec = [self hb_safeSpecifierAtIndexPath:indexPath];
+	NSNumber *index = [spec propertyForKey:@"hbEventIndex"];
+	if (!index) return;
+	[HBDiagnostics removeEventAtIndex:[index unsignedIntegerValue]];
+	// 不能在 commitEditingStyle 里同步 reload：.tableView 正在处理删除动画。
+	[self hb_rebuild];
 }
 
 @end

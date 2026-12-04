@@ -1,5 +1,7 @@
 // HomeBackRing 4.0 — 配置 / 诊断实现
 #import "HBConfig.h"
+#import "HBDeviceInfo.h"
+#import <UIKit/UIDevice.h>
 
 NSString *const HBConfigDomain = @"com.dafeiyu.homebackring";
 NSString *const HBConfigChangedDarwin = @"com.dafeiyu.homebackring.settingschanged";
@@ -13,9 +15,18 @@ NSString *const HBAdapterWeChatChat = @"wechatChat";
 NSString *const HBAdapterCoolapk = @"coolapk";
 NSString *const HBAdapterDouyinComment = @"douyinComment";
 
+NSString *const HBAdScenarioSplash = @"splash";
+NSString *const HBAdScenarioInterstitial = @"interstitial";
+NSString *const HBAdScenarioEndcard = @"endcard";
+NSString *const HBAdScenarioFeed = @"feed";
+NSString *const HBAdScenarioReward = @"reward";
+NSString *const HBAdScenarioVideo = @"video";
+NSString *const HBAdScenarioWeb = @"web";
+
 static NSString *const HBDiagDomain = @"com.dafeiyu.homebackring.diag";
 static NSString *const HBDiagEventsKey = @"Events";
 static NSString *const HBDiagLogKey = @"Log";
+static NSString *const HBDiagExceptionsKey = @"Exceptions";
 
 static NSArray<NSString *> *HBDefaultAdapters(void) {
 	static NSArray *arr = nil;
@@ -30,7 +41,7 @@ static NSArray<NSString *> *HBDefaultAdapters(void) {
 NSString *HBStringFromAppMode(HBAppMode mode) {
 	switch (mode) {
 		case HBAppModeInherit:    return @"跟随全局";
-		case HBAppModeGeneric:    return @"通用（3.19）";
+		case HBAppModeGeneric:    return @"通用";
 		case HBAppModeNativeOnly: return @"仅原生";
 		case HBAppModeSafeStop:   return @"安全停止";
 		case HBAppModeDisabled:   return @"禁用";
@@ -40,18 +51,53 @@ NSString *HBStringFromAppMode(HBAppMode mode) {
 
 NSString *HBStringFromGlobalMode(HBGlobalMode mode) {
 	switch (mode) {
-		case HBGlobalModeGeneric:      return @"3.19 通用（全部 App 生效）";
+		case HBGlobalModeGeneric:      return @"通用（全部 App 生效）";
 		case HBGlobalModeProfilesOnly: return @"仅已配置 App 生效";
 	}
-	return @"3.19 通用";
+	return @"通用";
 }
 
 NSString *HBStringFromUnknownPolicy(HBUnknownPolicy policy) {
-	return policy == HBUnknownPolicySafeStop ? @"安全停止" : @"通用（3.19）";
+	return policy == HBUnknownPolicySafeStop ? @"安全停止" : @"通用";
 }
 
 NSArray<NSString *> *HBAllAdapters(void) {
 	return HBDefaultAdapters();
+}
+
+NSArray<NSDictionary *> *HBAdScenarioDescriptions(void) {
+	return @[
+		@{ @"key" : HBAdScenarioSplash, @"title" : @"开屏广告", @"risk" : @"低", @"default" : @YES,
+		   @"detect" : @"Splash / LaunchScreen 容器、tt_splash_skip_btn、ksad_splash_skip_view、gdt_count_down_view",
+		   @"method" : @"识别开屏容器或带倒计时的「跳过 Ns」，点其自身或最近的 UIControl；只在 App 启动阶段处理。" },
+		@{ @"key" : HBAdScenarioInterstitial, @"title" : @"插屏 / 弹窗广告", @"risk" : @"中", @"default" : @YES,
+		   @"detect" : @"ad_close / iv_close / v_close、yd_saas_interstitial_close_layout、全屏广告容器",
+		   @"method" : @"仅处理带明确广告标记的浮层，优先点上/右上角的关闭控件；不影响登录、授权与支付弹窗。" },
+		@{ @"key" : HBAdScenarioEndcard, @"title" : @"广告结束页 Endcard", @"risk" : @"低", @"default" : @YES,
+		   @"detect" : @"「关闭广告」「进入应用」、纯图标关闭 + CTA、endcard",
+		   @"method" : @"广告倒计时结束后出现落地页时点击关闭；同一轮广告允许连续处理多次。" },
+		@{ @"key" : HBAdScenarioFeed, @"title" : @"信息流广告", @"risk" : @"高", @"default" : @NO,
+		   @"detect" : @"Feed 列表内带 Ad / 广告 标记的卡片",
+		   @"method" : @"默认关闭。信息流卡片与普通内容混排，误关风险高；开启后只点明确标注「广告」的关闭按钮。" },
+		@{ @"key" : HBAdScenarioReward, @"title" : @"激励视频广告", @"risk" : @"高", @"default" : @NO,
+		   @"detect" : @"reward / 激励 / 奖励 容器",
+		   @"method" : @"默认关闭。这类广告是用户主动观看以换取奖励，跳过会导致奖励失效。" },
+		@{ @"key" : HBAdScenarioVideo, @"title" : @"视频贴片 / 片头广告", @"risk" : @"高", @"default" : @NO,
+		   @"detect" : @"AVPlayer / 视频播放器内的「跳过广告」",
+		   @"method" : @"默认关闭。明确排除「跳过片头 / 跳过片尾」等播放器正常控件，避免误点正片。" },
+		@{ @"key" : HBAdScenarioWeb, @"title" : @"网页广告", @"risk" : @"高", @"default" : @NO,
+		   @"detect" : @"WKWebView / UIWebView 中的广告浮层",
+		   @"method" : @"默认关闭。网页中的「跳过」含义不统一，优先交给网页自身脚本处理。" }
+	];
+}
+
+static NSDictionary<NSString *, NSNumber *> *HBAdScenarioDefaults(void) {
+	NSMutableDictionary *defaults = [NSMutableDictionary dictionary];
+	for (NSDictionary *item in HBAdScenarioDescriptions()) {
+		NSString *key = item[@"key"];
+		if ([key isKindOfClass:[NSString class]]) defaults[key] = item[@"default"] ?: @NO;
+	}
+	return defaults.copy;
 }
 
 #pragma mark - cfprefs 低层读写
@@ -89,7 +135,6 @@ static NSInteger HBIntValue(NSString *key, NSInteger fallback) {
 @property (nonatomic, readwrite) HBUnknownPolicy unknownPolicy;
 @property (nonatomic, readwrite) BOOL diagnosticsEnabled;
 @property (nonatomic, readwrite) NSDictionary<NSString *, NSDictionary *> *apps;
-@property (nonatomic, readwrite) NSArray<NSString *> *blacklist;
 @end
 
 static void HBConfigChangedCallback(CFNotificationCenterRef center, void *observer, CFNotificationName name,
@@ -124,14 +169,7 @@ static void HBConfigChangedCallback(CFNotificationCenterRef center, void *observ
 
 - (void)reload {
 	id appsValue = HBReadValue(HBConfigDomain, @"Apps");
-	id blacklistValue = HBReadValue(HBConfigDomain, @"Blacklist");
 	NSDictionary *apps = [appsValue isKindOfClass:[NSDictionary class]] ? appsValue : @{};
-	NSArray *blacklist = [blacklistValue isKindOfClass:[NSArray class]] ? blacklistValue : @[];
-
-	NSMutableArray *cleanBlacklist = [NSMutableArray array];
-	for (id item in blacklist) {
-		if ([item isKindOfClass:[NSString class]] && [item length]) [cleanBlacklist addObject:item];
-	}
 
 	@synchronized (self) {
 		_enabled = HBBoolValue(@"Enabled", YES);           // 3.19 默认：开
@@ -140,14 +178,6 @@ static void HBConfigChangedCallback(CFNotificationCenterRef center, void *observ
 		_globalMode = (HBGlobalMode)HBIntValue(@"GlobalMode", HBGlobalModeGeneric);
 		_unknownPolicy = (HBUnknownPolicy)HBIntValue(@"UnknownPolicy", HBUnknownPolicyGeneric);
 		_apps = apps;
-		_blacklist = cleanBlacklist.copy;
-	}
-}
-
-- (BOOL)isBlacklisted:(NSString *)bundleId {
-	if (!bundleId.length) return NO;
-	@synchronized (self) {
-		return [_blacklist containsObject:bundleId];
 	}
 }
 
@@ -170,7 +200,6 @@ static void HBConfigChangedCallback(CFNotificationCenterRef center, void *observ
 
 - (HBAppMode)effectiveModeForBundle:(NSString *)bundleId {
 	if (!bundleId.length) return HBAppModeSafeStop;
-	if ([self isBlacklisted:bundleId]) return HBAppModeDisabled;
 
 	NSDictionary *p = [self profileForBundle:bundleId];
 	HBAppMode configured = [self configuredModeForBundle:bundleId];
@@ -263,14 +292,40 @@ static void HBConfigChangedCallback(CFNotificationCenterRef center, void *observ
 	[self setConfigValue:all.copy forKey:@"Apps"];
 }
 
-+ (void)setBlacklist:(NSArray<NSString *> *)blacklist {
-	NSArray *safe = [blacklist isKindOfClass:[NSArray class]] ? blacklist : @[];
-	[self setConfigValue:safe forKey:@"Blacklist"];
++ (NSDictionary<NSString *, NSNumber *> *)adScenarios {
+	NSMutableDictionary *result = [HBAdScenarioDefaults() mutableCopy];
+	id stored = HBReadValue(HBConfigDomain, @"AdScenarios");
+	if ([stored isKindOfClass:[NSDictionary class]]) {
+		for (NSString *key in result.allKeys) {
+			id value = stored[key];
+			if ([value isKindOfClass:[NSNumber class]]) result[key] = value;
+		}
+	}
+	return result.copy;
+}
+
++ (BOOL)adScenarioEnabled:(NSString *)key {
+	if (!key.length) return NO;
+	id value = [[self adScenarios] objectForKey:key];
+	return [value isKindOfClass:[NSNumber class]] ? [value boolValue] : NO;
+}
+
++ (void)setAdScenario:(NSString *)key enabled:(BOOL)enabled {
+	if (!key.length) return;
+	NSMutableDictionary *all = [[self adScenarios] mutableCopy];
+	all[key] = @(enabled);
+	[self setConfigValue:all forKey:@"AdScenarios"];
+}
+
++ (void)resetAdScenarios {
+	HBWriteValue(HBConfigDomain, @"AdScenarios", nil);
+	[[HBConfig sharedConfig] reload];
+	[HBConfig postSettingsChanged];
 }
 
 + (void)resetAll {
 	NSArray *keys = @[ @"Enabled", @"GlobalMode", @"PreferNative", @"UnknownPolicy",
-	                   @"Diagnostics", @"Apps", @"Blacklist" ];
+	                   @"Diagnostics", @"Apps", @"AdScenarios", @"DetectMode" ];
 	for (NSString *key in keys) HBWriteValue(HBConfigDomain, key, nil);
 	[[HBConfig sharedConfig] reload];
 	[HBConfig postSettingsChanged];
@@ -300,6 +355,36 @@ static void HBConfigChangedCallback(CFNotificationCenterRef center, void *observ
 + (NSArray *)logLines {
 	id v = HBReadValue(HBDiagDomain, HBDiagLogKey);
 	return [v isKindOfClass:[NSArray class]] ? v : @[];
+}
+
++ (NSArray *)exceptions {
+	id v = HBReadValue(HBDiagDomain, HBDiagExceptionsKey);
+	return [v isKindOfClass:[NSArray class]] ? v : @[];
+}
+
++ (void)logException:(NSException *)exception context:(NSString *)context {
+	if (!exception) return;
+	NSArray *symbols = [exception callStackSymbols] ?: @[];
+	if (symbols.count > 8) symbols = [symbols subarrayWithRange:NSMakeRange(0, 8)];
+	NSDictionary *item = @{
+		@"t" : [self stampNow],
+		@"n" : exception.name ?: @"NSException",
+		@"r" : exception.reason ?: @"(no reason)",
+		@"c" : context ?: @"-",
+		@"s" : symbols
+	};
+	NSMutableArray *all = [[self exceptions] mutableCopy];
+	[all addObject:item];
+	while (all.count > 30) [all removeObjectAtIndex:0];
+	HBWriteValue(HBDiagDomain, HBDiagExceptionsKey, all.copy);
+}
+
++ (NSArray<NSDictionary *> *)recentExceptions {
+	return [self exceptions];
+}
+
++ (void)clearExceptions {
+	HBWriteValue(HBDiagDomain, HBDiagExceptionsKey, @[]);
 }
 
 + (void)writeEvents:(NSArray *)events {
@@ -358,6 +443,21 @@ static void HBConfigChangedCallback(CFNotificationCenterRef center, void *observ
 	[out appendString:@"HomeBackRing 4.0 诊断报告\n"];
 	[out appendFormat:@"生成时间：%@\n\n", [self stampNow]];
 
+	// 设备信息：机型 / 系统版本 / 越狱环境，便于定位跨设备差异问题
+	[out appendString:@"[设备信息]\n"];
+	NSString *machine = [HBDeviceInfo machineIdentifier] ?: @"未知";
+	NSString *homeType = [HBDeviceInfo isSolidHomeDevice] ? @"固态压感" :
+	                     ([HBDeviceInfo hasMechanicalHome] ? @"机械" : @"无/其他");
+	[out appendFormat:@"机型: %@\n", machine];
+	[out appendFormat:@"Home 键: %@\n", homeType];
+	[out appendFormat:@"系统版本: iOS %@\n", [[UIDevice currentDevice] systemVersion] ?: @"未知"];
+	NSString *jbEnv = @"未知";
+	NSFileManager *fm = [NSFileManager defaultManager];
+	if ([fm fileExistsAtPath:@"/var/jb/.jbroot"]) jbEnv = @"rootHide (roothide)";
+	else if ([fm fileExistsAtPath:@"/var/jb"]) jbEnv = @"rootless";
+	else if ([fm fileExistsAtPath:@"/usr/lib/TweakInject"]) jbEnv = @"rootful";
+	[out appendFormat:@"越狱环境: %@\n\n", jbEnv];
+
 	HBConfig *cfg = [HBConfig sharedConfig];
 	[out appendString:@"[配置]\n"];
 	[out appendFormat:@"启用: %@\n", cfg.enabled ? @"YES" : @"NO"];
@@ -365,8 +465,7 @@ static void HBConfigChangedCallback(CFNotificationCenterRef center, void *observ
 	[out appendFormat:@"原生优先: %@\n", cfg.preferNative ? @"YES" : @"NO"];
 	[out appendFormat:@"未知 App: %@\n", HBStringFromUnknownPolicy(cfg.unknownPolicy)];
 	[out appendFormat:@"诊断模式: %@\n", cfg.diagnosticsEnabled ? @"YES" : @"NO"];
-	[out appendFormat:@"已配置 App: %lu，黑名单: %lu\n\n",
-	 (unsigned long)cfg.apps.count, (unsigned long)cfg.blacklist.count];
+	[out appendFormat:@"已配置 App: %lu\n\n", (unsigned long)cfg.apps.count];
 
 	[out appendString:@"[最近碰环事件]\n"];
 	NSArray *events = [self events];
@@ -381,11 +480,39 @@ static void HBConfigChangedCallback(CFNotificationCenterRef center, void *observ
 	NSArray *lines = [self logLines];
 	if (!lines.count) [out appendString:@"（无）\n"];
 	for (NSString *line in lines) [out appendFormat:@"%@\n", line];
+
+	[out appendString:@"\n[设置页异常]\n"];
+	NSArray *exceptions = [self exceptions];
+	if (!exceptions.count) [out appendString:@"（无）\n"];
+	for (NSDictionary *ex in exceptions) {
+		[out appendFormat:@"%@ | %@ | %@ | %@\n", ex[@"t"] ?: @"-", ex[@"n"] ?: @"-",
+		 ex[@"c"] ?: @"-", ex[@"r"] ?: @"-"];
+		for (NSString *sym in (NSArray *)(ex[@"s"] ?: @[])) [out appendFormat:@"    %@\n", sym];
+	}
 	return out.copy;
 }
 
-+ (void)clear {
++ (void)removeEventAtIndex:(NSUInteger)index {
+	NSMutableArray *events = [[self events] mutableCopy];
+	if (index >= (NSUInteger)events.count) return;
+	[events removeObjectAtIndex:index];
+	[self writeEvents:events.copy];
+}
+
++ (void)recordTestEvent {
+	NSMutableArray *events = [[self events] mutableCopy];
+	[events addObject:@{ @"t" : [self stampNow], @"b" : @"com.dafeiyu.homebackring.selftest",
+	                     @"m" : @"selftest", @"r" : @"写入测试", @"pg" : @"功能自检" }];
+	while (events.count > 30) [events removeObjectAtIndex:0];
+	[self writeEvents:events.copy];
+}
+
++ (void)clearEvents {
 	[self writeEvents:@[]];
+}
+
++ (void)clear {
+	[self clearEvents];
 	[self writeLogLines:@[]];
 }
 

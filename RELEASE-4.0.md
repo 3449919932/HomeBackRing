@@ -1,9 +1,45 @@
-# HomeBackRing 4.0 / 4.0.1 — M1/M2 Release 说明
+# HomeBackRing 4.0.4 — M1/M2 Release 说明
 
 发布日期：2026-12-02
 基线：3.19（稳定返回逻辑未改动）
 
-## 4.0.1 热修复（当前交付）
+## 4.0.7 返回逻辑回退到 3.19（当前交付）
+
+4.0.x 把配置闸门加进 App 侧后，系统 App（备忘录/文件等）出现“碰环直接回主屏”：App 侧日志只有 `req` 行、没有 `-> 步骤`，处理过程中进程异常退出。
+本版整体回退：
+
+- `appside/Tweak.x` 与 `Tweak.xm` 均回退为 3.19 原版
+- appside 过滤排除 SpringBoard / DragUI(druid)
+- 主 tweak 与 appside 不再链接 `HBConfig`
+- 设置页保留，但**当前只保存配置，不参与返回决策**；按 App 策略留到 4.1
+
+返回行为与 3.19 完全一致。
+
+## 4.0.4 修复设置页空白 + App 列表缺 TrollStore App + 诊断误记 druid
+
+- **App 侧不再被注入 SpringBoard**：rootHide 下 druid 的 bundleIdentifier 可能是 `druid`/nil，旧的 `isEqualToString:@"com.apple.springboard"` 判断失效，appside 在 SpringBoard 里也注册了返回处理并记录诊断（所以日志里出现 `druid`）。
+  - 过滤配置去掉 `com.apple.springboard` / `druid`；
+  - 构造器改用 `NSClassFromString(@"SpringBoard")` / `SBBacklightController` 判断，bundleIdentifier 为空也直接返回。
+- **设置页空白值修复**：`PSTitleValueCell` 只设 `value` 在 iOS 16 Preferences 上不渲染，改为提供 `get:` 选择器（Bundle ID / 当前有效模式 / 原生返回 / 未启用适配器行）。
+- **“返回策略”页面全白**：`PSLinkListCell` 依赖 `PSListItemsController`，在该环境下渲染不出来；改为自绘 `HBChoiceController`（UITableView 单选，选中即写配置并返回）。
+- **App 列表缺 TrollStore 应用**：`HBAppScanner` 逐字段 `@try` 容错，避免 `localizedName`/`applicationType` 缺字段时整个 App 被跳过；补充 `enumerateInstalledApplications:withBlock:` 与 `/var/containers/Bundle/Application`、`/Applications` 文件系统兜底扫描。
+- **原生优先不再抢跑**：`preferNative` 只在没有可见模态（`pres == nil`）时先 pop，避免抖音评论区等被导航 pop 顶掉。
+- 诊断事件行现在显示 `App 名 (Bundle ID)`，一眼能看出是哪个进程记录的。
+
+## 4.0.3 修复点击闪退 + 图标
+
+- 4.0.2 进入设置首页后闪退，崩溃点在自绘卡片的 `separator`：约束在 `separator` 加入卡片视图层级之前就被激活，视图没有共同祖先
+- 4.0.3 改为先 `addArrangedSubview:`，再激活高度和左边距约束
+- 新增 58×58（@2x）设置图标：`HomeBackRing@2x.png`，入口 plist 用 `icon` 指向它
+- 仍然只改设置页资源，不改 3.19 返回链
+
+## 4.0.2 设置首页自绘
+
+- 4.0.1 修复后入口能进，但根页面白屏：该设备上的 PSSpecifier 渲染链没有渲染出任何一行
+- 4.0.2：根页面改为 `PSViewController` 子类，整页用 `UIScrollView + UIStackView` 自绘；开关、选择行、链接行、按钮行全部是普通 UIView，不使用 UITableView，也不依赖 specifier 数组
+- 只改设置首页，不改 3.19 返回链，不改 M3 适配器
+
+## 4.0.1 热修复
 
 - 修复：设置入口能显示，但点进去报 `未能载入软件包 “HomeBackRingPrefs.bundle”` / `bad bind opcode 0x00`
 - 根因：prefs bundle 之前用 `-fno-autolink` + `-undefined dynamic_lookup` 链接，Preferences 符号是 flat-namespace 绑定；iOS 16 dyld 解析失败
@@ -16,8 +52,8 @@
 
 | 包 | 用途 |
 |---|---|
-| `com.dafeiyu.homebackring_4.0.1_iphoneos-arm64e.deb` | rootHide（roothide） |
-| `com.dafeiyu.homebackring_4.0.1_iphoneos-arm64.deb` | rootless（Dopamine 等） |
+| `com.dafeiyu.homebackring_4.0.4_iphoneos-arm64e.deb` | rootHide（roothide） |
+| `com.dafeiyu.homebackring_4.0.4_iphoneos-arm64.deb` | rootless（Dopamine 等） |
 
 安装后 respring 一次；设置入口为「设置 → HomeBackRing」。
 

@@ -42,6 +42,17 @@ NSString *HBStringFromGlobalMode(HBGlobalMode mode);
 NSString *HBStringFromUnknownPolicy(HBUnknownPolicy policy);
 NSArray<NSString *> *HBAllAdapters(void);
 
+// 广告场景键（设置页与 App 侧共用同一组字符串）
+extern NSString *const HBAdScenarioSplash;
+extern NSString *const HBAdScenarioInterstitial;
+extern NSString *const HBAdScenarioEndcard;
+extern NSString *const HBAdScenarioFeed;
+extern NSString *const HBAdScenarioReward;
+extern NSString *const HBAdScenarioVideo;
+extern NSString *const HBAdScenarioWeb;
+// 每个场景的标题、识别依据、应对方法、风险等级与默认开关。
+NSArray<NSDictionary *> *HBAdScenarioDescriptions(void);
+
 @interface HBConfig : NSObject
 
 + (instancetype)sharedConfig;
@@ -53,12 +64,10 @@ NSArray<NSString *> *HBAllAdapters(void);
 @property (nonatomic, readonly) HBUnknownPolicy unknownPolicy;
 @property (nonatomic, readonly) BOOL diagnosticsEnabled;
 @property (nonatomic, readonly) NSDictionary<NSString *, NSDictionary *> *apps;   // bundleId -> profile
-@property (nonatomic, readonly) NSArray<NSString *> *blacklist;
 
-- (BOOL)isBlacklisted:(NSString *)bundleId;
 - (nullable NSDictionary *)profileForBundle:(NSString *)bundleId;
 - (HBAppMode)configuredModeForBundle:(NSString *)bundleId;
-// 已解析：黑名单/禁用/全局模式/未知 App 策略/页面规则全部算进去
+// 已解析：禁用/全局模式/未知 App 策略/页面规则全部算进去
 - (HBAppMode)effectiveModeForBundle:(NSString *)bundleId;
 - (HBAppMode)modeForBundle:(NSString *)bundleId pageKey:(nullable NSString *)pageKey;
 - (BOOL)adapterEnabled:(NSString *)adapter forBundle:(NSString *)bundleId;
@@ -69,7 +78,10 @@ NSArray<NSString *> *HBAllAdapters(void);
 + (NSMutableDictionary *)mutableProfileForBundle:(NSString *)bundleId;
 + (void)setProfile:(NSDictionary *)profile forBundle:(NSString *)bundleId;
 + (void)removeProfileForBundle:(NSString *)bundleId;
-+ (void)setBlacklist:(NSArray<NSString *> *)blacklist;
++ (NSDictionary<NSString *, NSNumber *> *)adScenarios;
++ (BOOL)adScenarioEnabled:(NSString *)key;
++ (void)setAdScenario:(NSString *)key enabled:(BOOL)enabled;
++ (void)resetAdScenarios;
 + (void)resetAll;
 + (void)postSettingsChanged;
 
@@ -82,7 +94,14 @@ NSArray<NSString *> *HBAllAdapters(void);
 + (void)recordEvent:(NSDictionary *)event;
 + (NSArray<NSDictionary *> *)recentEvents;
 + (NSArray<NSString *> *)recentLogLines;
++ (NSArray<NSDictionary *> *)recentExceptions;
 + (NSString *)reportText;
+// 记录设置页捕获到的真实异常（不受诊断开关影响），供自检页/报告排查闪退。
++ (void)logException:(NSException *)exception context:(NSString *)context;
++ (void)clearExceptions;
++ (void)removeEventAtIndex:(NSUInteger)index;
++ (void)recordTestEvent;
++ (void)clearEvents;
 + (void)clear;
 @end
 

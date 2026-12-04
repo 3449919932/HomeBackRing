@@ -1,22 +1,82 @@
-// HomeBackRing 0.2 — 碰指纹环(金属环)=返回上一级
-// ARC 干净版；只用 SpringBoard 侧实现（合成左边缘滑动），无 App 侧依赖。
+// HomeBackRing — 碰指纹环(金属环)=返回上一级
+// SpringBoard 侧识别碰环，发 Darwin 通知给 App 侧执行返回。
 // 手势框架复刻 DVirtualHome：整套替换 Home 键识别器，仲裁自洽。
 //   单击=回主页  双击=多任务  长按=Reachability  点按后长按=Siri  碰环=返回
 #include "DVirtualHomeInterfaces.h"
-#import "HBConfig.h"
+#import "HBMechanicalHome.h"
 #import <dlfcn.h>
 #include <mach/mach_time.h>
 #include <unistd.h>
 
 static void HBLog(NSString *fmt, ...) { (void)fmt; }
 
+// Home 键识别模式：0=自动识别 1=强制机械按压 2=强制碰环轻触
+static BOOL gUseMechanical = NO;
+
+static NSInteger hbDetectMode(void) {
+	CFPropertyListRef raw = CFPreferencesCopyAppValue(CFSTR("DetectMode"),
+	                                                  CFSTR("com.dafeiyu.homebackring"));
+	NSInteger value = raw ? [(__bridge id)raw integerValue] : 0;
+	if (raw) CFRelease(raw);
+	if (value < 0 || value > 2) value = 0;
+	return value;
+}
+
+static BOOL hbResolveUseMechanical(void) {
+	NSInteger mode = hbDetectMode();
+	if (mode == 1) return YES;
+	if (mode == 2) return NO;
+	return [HBMechanicalHome deviceHasMechanicalHome]; // 自动：运行时探测
+}
+
+// SpringBoard 侧也写一条诊断事件：用来区分「碰环没识别」和「App 侧没收到通知」。
+static void HBWriteDiagEventFromSB(NSString *stage, NSString *detail) {
+	CFPropertyListRef diag = CFPreferencesCopyAppValue(CFSTR("Diagnostics"), CFSTR("com.dafeiyu.homebackring"));
+	BOOL enabled = diag ? [(__bridge id)diag boolValue] : NO;
+	if (diag) CFRelease(diag);
+	if (!enabled) return;
+
+	CFStringRef domain = CFSTR("com.dafeiyu.homebackring.diag");
+	CFPreferencesAppSynchronize(domain);
+	NSMutableArray *events = [NSMutableArray array];
+	CFPropertyListRef raw = CFPreferencesCopyAppValue(CFSTR("Events"), domain);
+	if (raw) {
+		if ([(__bridge id)raw isKindOfClass:[NSArray class]]) [events addObjectsFromArray:(__bridge NSArray *)raw];
+		CFRelease(raw);
+	}
+	static NSDateFormatter *fmt = nil;
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		fmt = [[NSDateFormatter alloc] init];
+		fmt.dateFormat = @"MM-dd HH:mm:ss";
+	});
+	[events addObject:@{
+		@"t" : [fmt stringFromDate:[NSDate date]],
+		@"b" : detail ?: @"?",
+		@"m" : stage ?: @"sb-event",
+		@"r" : @"SpringBoard 发出",
+		@"pg" : @"SpringBoard"
+	}];
+	while (events.count > 60) [events removeObjectAtIndex:0];
+	NSArray *snapshot = events.copy;
+	CFPreferencesSetAppValue(CFSTR("Events"), (__bridge CFPropertyListRef)snapshot, domain);
+	CFPreferencesAppSynchronize(domain);
+}
+
 // ===== 返回请求（发 Darwin 通知给 App 侧处理） =====
 static void hbPostBackRequest(void) {
+	NSString *frontmost = @"?";
+	SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
+	if ([sb respondsToSelector:@selector(_accessibilityFrontMostApplication)]) {
+		id app = [sb _accessibilityFrontMostApplication];
+		if ([app respondsToSelector:@selector(bundleIdentifier)])
+			frontmost = [app bundleIdentifier] ?: @"?";
+	}
+	HBWriteDiagEventFromSB(@"sb-backreq", frontmost);
 	CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
 	                                     CFSTR("com.dafeiyu.homeback.backreq"), NULL, NULL, true);
 	HBLog(@"back request posted");
 }
-
 // ===== 触感反馈（用于确认“碰环”是否被识别）=====
 
 // ===== 碰环检测 =====
@@ -53,12 +113,10 @@ static void hbTouchEnded(void) {
 	hbTouchActive = NO;
 	HBLog(@"touch ended press=%d", hbPressDetected ? 1 : 0);
 	if (hbPressDetected) { HBLog(@"cancel: it was a press"); return; }
-	if (![HBConfig sharedConfig].enabled) { HBLog(@"cancel: settings disabled"); return; }
 	if (!hbCanBack()) { HBLog(@"cancel: no app/screen off"); return; }
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)),
 	               dispatch_get_main_queue(), ^{
 		if (hbPressDetected) { HBLog(@"cancel(late): press detected"); return; }
-		if (![HBConfig sharedConfig].enabled) return;
 		if (!hbCanBack()) return;
 		HBLog(@"touch-only release -> BACK");
 		hbPostBackRequest();
@@ -300,6 +358,7 @@ static inline void ResetGestureRecognizers(SBHomeHardwareButtonGestureRecognizer
 
 -(void)_createGestureRecognizersWithConfiguration:(SBHomeHardwareButtonGestureRecognizerConfiguration *)arg1 {
 	%orig(arg1);
+	if (gUseMechanical) { HBLog(@"mechanical mode: skip vibration recognizer"); return; }
 	HBLog(@"before create vibration");
 	[self createVibrationGestureRecognizerWithConfiguration:arg1];
 	HBLog(@"recognizers created (vibration only)");
@@ -307,6 +366,7 @@ static inline void ResetGestureRecognizers(SBHomeHardwareButtonGestureRecognizer
 
 -(void)setGestureRecognizerConfiguration:(SBHomeHardwareButtonGestureRecognizerConfiguration *)arg1 {
 	%orig(arg1);
+	if (gUseMechanical) return;
 	if (!arg1.vibrationGestureRecognizer) [self createVibrationGestureRecognizerWithConfiguration:arg1];
 }
 
@@ -324,11 +384,63 @@ static inline void ResetGestureRecognizers(SBHomeHardwareButtonGestureRecognizer
 %end
 
 
+static void hbRespringCallback(CFNotificationCenterRef c, void *o, CFNotificationName name, const void *obj, CFDictionaryRef u) {
+	// 退出 SpringBoard，launchd 会用新 dylib 重启它（= respring）
+	exit(0);
+}
+
+// App 侧沙盒写不了诊断域，通过 Darwin 通知回传关键节点，由 SB 写入报告。
+static NSString *hbFrontBid(void) {
+	SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
+	id app = [sb respondsToSelector:@selector(_accessibilityFrontMostApplication)] ? [sb _accessibilityFrontMostApplication] : nil;
+	return (app && [app respondsToSelector:@selector(bundleIdentifier)]) ? ([app bundleIdentifier] ?: @"?") : @"?";
+}
+static void hbAppInjectedCB(CFNotificationCenterRef c, void *o, CFNotificationName n, const void *obj, CFDictionaryRef u) {
+	HBWriteDiagEventFromSB(@"app-injected", [NSString stringWithFormat:@"已注入 %@", hbFrontBid()]);
+}
+static void hbAppGotReqCB(CFNotificationCenterRef c, void *o, CFNotificationName n, const void *obj, CFDictionaryRef u) {
+	HBWriteDiagEventFromSB(@"app-gotreq", [NSString stringWithFormat:@"收到请求 %@", hbFrontBid()]);
+}
+static void hbAppXHitCB(CFNotificationCenterRef c, void *o, CFNotificationName n, const void *obj, CFDictionaryRef u) {
+	HBWriteDiagEventFromSB(@"app-xhit", [NSString stringWithFormat:@"找到并点X %@", hbFrontBid()]);
+}
+static void hbAppXLowCB(CFNotificationCenterRef c, void *o, CFNotificationName n, const void *obj, CFDictionaryRef u) {
+	HBWriteDiagEventFromSB(@"app-xlow", [NSString stringWithFormat:@"X候选分数不足 %@", hbFrontBid()]);
+}
+
 %ctor {
+	CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+	                                (CFNotificationCallback)hbRespringCallback,
+	                                CFSTR("com.dafeiyu.homebackring.respring"), NULL,
+	                                CFNotificationSuspensionBehaviorDeliverImmediately);
+	CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+	                                (CFNotificationCallback)hbAppInjectedCB,
+	                                CFSTR("com.dafeiyu.hb.app-injected"), NULL,
+	                                CFNotificationSuspensionBehaviorDeliverImmediately);
+	CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+	                                (CFNotificationCallback)hbAppGotReqCB,
+	                                CFSTR("com.dafeiyu.hb.app-gotreq"), NULL,
+	                                CFNotificationSuspensionBehaviorDeliverImmediately);
+	CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+	                                (CFNotificationCallback)hbAppXHitCB,
+	                                CFSTR("com.dafeiyu.hb.app-xhit"), NULL,
+	                                CFNotificationSuspensionBehaviorDeliverImmediately);
+	CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+	                                (CFNotificationCallback)hbAppXLowCB,
+	                                CFSTR("com.dafeiyu.hb.app-xlow"), NULL,
+	                                CFNotificationSuspensionBehaviorDeliverImmediately);
 	HBLog(@"===== HomeBackRing 4.0 loaded =====");
+	gUseMechanical = hbResolveUseMechanical();
 	%init();
-	(void)[HBConfig sharedConfig];   // 4.0：加载配置并注册 Darwin 热更新
-	hbHookPressClasses();
-	hbHookNativeActions();
 	hbHookBiometricGuard();
+	if (gUseMechanical) {
+		// 机械方案：只装机械按压识别，短按走 hbPostBackRequest（4.0 App 侧返回链）
+		HBLog(@"=== MECHANICAL HOME mode ===");
+		[HBMechanicalHome installWithBackBlock:^{ hbPostBackRequest(); }];
+	} else {
+		// 碰环方案：振动识别器 + press/native hook（原 4.0 逻辑）
+		HBLog(@"=== RING TOUCH mode ===");
+		hbHookPressClasses();
+		hbHookNativeActions();
+	}
 }

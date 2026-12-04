@@ -9,7 +9,7 @@
 		<key>label</key>
 		<string>HomeBackRing 4.0</string>
 		<key>footerText</key>
-		<string>基线 3.19：默认返回链与 3.19 完全一致。设置只提供开关与按 App 覆盖，不改写稳定逻辑。配置修改即时热加载，无需重启 SpringBoard。</string>
+		<string>默认返回链保持稳定。设置只提供开关与按 App 覆盖，不改写稳定逻辑。配置修改即时热加载，无需重启 SpringBoard。</string>
 	</dict>
 
 	<dict>
@@ -18,7 +18,7 @@
 		<key>label</key>
 		<string>版本</string>
 		<key>value</key>
-		<string>4.0（基线 3.19）</string>
+		<string>4.0</string>
 	</dict>
 
 	<dict>
@@ -77,7 +77,7 @@
 		<key>cell</key>
 		<string>PSGroupCell</string>
 		<key>footerText</key>
-		<string>“启用插件”关闭后，碰环完全不发返回请求。“原生优先”先尝试导航栈 pop，失败再走 3.19 通用链（默认关闭，保持 3.19 顺序）。“未知 App 安全模式”打开后，未配置的 App 碰环什么都不做；默认关闭＝沿用 3.19 通用策略，避免老用户升级后突然失效。</string>
+		<string>“启用插件”关闭后，碰环完全不发返回请求。“原生优先”先尝试导航栈 pop，失败再走通用返回链（默认关闭）。“未知 App 安全模式”打开后，未配置的 App 碰环什么都不做；默认关闭＝沿用通用策略。</string>
 	</dict>
 
 	<dict>
@@ -105,12 +105,12 @@
 		</array>
 		<key>titles</key>
 		<array>
-			<string>3.19 通用（全部 App 生效）</string>
+			<string>通用（全部 App 生效）</string>
 			<string>仅已配置 App 生效</string>
 		</array>
 		<key>validTitles</key>
 		<array>
-			<string>3.19 通用（全部 App 生效）</string>
+			<string>通用（全部 App 生效）</string>
 			<string>仅已配置 App 生效</string>
 		</array>
 		<key>PostNotification</key>
@@ -121,7 +121,7 @@
 		<key>cell</key>
 		<string>PSGroupCell</string>
 		<key>footerText</key>
-		<string>“仅已配置 App 生效”适合只想在少数 App 里用碰环返回的人：未配置 App 完全不动。默认“通用”保持 3.19 的全局可用。</string>
+		<string>“仅已配置 App 生效”适合只想在少数 App 里用碰环返回的人：未配置 App 完全不动。默认“通用”保持全局可用。</string>
 	</dict>
 
 	<dict>
@@ -144,17 +144,6 @@
 
 	<dict>
 		<key>cell</key>
-		<string>PSLinkCell</string>
-		<key>label</key>
-		<string>黑名单</string>
-		<key>detail</key>
-		<string>HBBlacklistController</string>
-		<key>isController</key>
-		<true/>
-	</dict>
-
-	<dict>
-		<key>cell</key>
 		<string>PSButtonCell</string>
 		<key>label</key>
 		<string>手动添加 Bundle ID…</string>
@@ -166,7 +155,7 @@
 		<key>cell</key>
 		<string>PSGroupCell</string>
 		<key>footerText</key>
-		<string>按 App 可覆盖：返回模式、页面级规则、四个通用适配器开关、黑名单。未知 App 默认沿用 3.19，不会因为升级而失效。</string>
+		<string>按 App 可覆盖：返回模式、页面级规则、通用适配器开关。未知 App 默认沿用通用策略。</string>
 	</dict>
 
 	<dict>

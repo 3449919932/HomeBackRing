@@ -21,7 +21,7 @@ static NSString *const HBDefaultImportPath = @"/var/mobile/Library/HomeBackRing/
 - (NSArray *)hb_buildSpecifiers {
 	NSMutableArray *specs = [NSMutableArray array];
 	PSSpecifier *group = [PSSpecifier groupSpecifierWithName:@"配置文件"];
-	[group setProperty:@"导出包含：启用、全局模式、原生优先、未知 App 策略、诊断开关、Apps（含页面规则）、黑名单。导入只覆盖这些键，不动其他偏好。" forKey:@"footerText"];
+	[group setProperty:@"导出包含：启用、全局模式、原生优先、未知 App 策略、诊断开关、Apps（含页面规则）。导入只覆盖这些键，不动其他偏好。" forKey:@"footerText"];
 	[specs addObject:group];
 
 	PSSpecifier *exportCfg = [PSSpecifier preferenceSpecifierNamed:@"导出配置（.plist）" target:self set:NULL get:NULL detail:nil cell:PSButtonCell edit:nil];
@@ -59,7 +59,7 @@ static NSString *const HBDefaultImportPath = @"/var/mobile/Library/HomeBackRing/
 - (NSDictionary *)hb_currentConfig {
 	NSMutableDictionary *config = [NSMutableDictionary dictionary];
 	NSArray *keys = @[ @"Enabled", @"GlobalMode", @"PreferNative", @"UnknownPolicy",
-	                   @"Diagnostics", @"Apps", @"Blacklist" ];
+	                   @"Diagnostics", @"Apps", @"AdScenarios", @"DetectMode" ];
 	for (NSString *key in keys) {
 		id value = [HBConfig configValueForKey:key];
 		if (value) config[key] = value;
@@ -129,13 +129,13 @@ static NSString *const HBDefaultImportPath = @"/var/mobile/Library/HomeBackRing/
 	}
 	NSDictionary *config = plist;
 	NSArray *keys = @[ @"Enabled", @"GlobalMode", @"PreferNative", @"UnknownPolicy",
-	                   @"Diagnostics", @"Apps", @"Blacklist" ];
+	                   @"Diagnostics", @"Apps", @"AdScenarios", @"DetectMode" ];
 	NSInteger applied = 0;
 	for (NSString *key in keys) {
 		id value = config[key];
 		if (!value) continue;
 		if ([key isEqualToString:@"Apps"] && ![value isKindOfClass:[NSDictionary class]]) continue;
-		if ([key isEqualToString:@"Blacklist"] && ![value isKindOfClass:[NSArray class]]) continue;
+		if ([key isEqualToString:@"AdScenarios"] && ![value isKindOfClass:[NSDictionary class]]) continue;
 		[HBConfig setConfigValue:value forKey:key];
 		applied++;
 	}

@@ -1,8 +1,17 @@
 {
     Filter = {
         Mode = "Any";
-        Bundles = ( "com.apple.UIKit", "com.apple.springboard" );
-        Executables = ( "druid", "pasted", "kbd" );
-        Classes = ( "UIKeyboardImpl" );
+        Bundles = (
+            "com.apple.UIKit",
+            "com.ss.iphone.ugc.aweme.mobile",
+            "com.ss.iphone.ugc.Aweme",
+            "com.tencent.tim",
+            "com.tencent.mobileqq",
+            "com.tencent.qq",
+            "com.tencent.qqmusic",
+            "com.tencent.wework",
+            "com.tencent.xin"
+        );
+        Executables = ( "pasted", "kbd" );
     };
 }
