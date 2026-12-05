@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "updated": "2026-12-05",
+  "note": "广告跳过识别规则。设置页「获取跳过广告更新」从本文件拉取；App 侧与内置规则合并生效。",
+  "adContainerTokens": [
+    "splash", "launchscreen", "advert", "adview", "adbanner", "广告",
+    "gdt", "gdwebview", "busplash", "bunative", "budev", "pangolin",
+    "csj", "gdtad", "ttad", "ksad", "kuaishouad", "admob", "googlemobileads",
+    " UnityAds", "ironsource", "mintegral", "applovin", "vungle", "facebookad",
+    "yd_saas", "rewardvideo", "interstitial", "endcard"
+  ],
+  "skipTokens": [
+    "skip", "跳过", "关闭广告", "进入应用", "endcard", "关闭"
+  ],
+  "unsafeTokens": [
+    "login", "auth", "image", "photo", "gallery", "payment", "pay"
+  ],
+  "endcardTokens": [
+    "关闭广告", "进入应用", "endcard", "closead"
+  ],
+  "scenarioTokens": {
+    "reward": ["reward", "激励", "奖励"],
+    "endcard": ["endcard", "关闭广告", "进入应用"],
+    "splash": ["splash", "launch", "开屏"],
+    "interstitial": ["interstitial", "popup", "插屏"],
+    "feed": ["feed", "信息流"]
+  },
+  "sources": [
+    "穿山甲 BUSplashAd / GDT 优量汇 GDTSplashAd 官方 SDK",
+    "社区 iOS 去广告 tweak（Mac-XK/ad_hook、李跳跳类实现）"
+  ]
+}
