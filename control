@@ -1,6 +1,6 @@
 Package: com.dafeiyu.homebackring
 Name: HomeBackRing
-Version: 4.0.23.25
+Version: 4.5
 Architecture: iphoneos-arm64
 Description: 碰 Home 键即可返回上一级，按压等系统原生操作保持不变
  .

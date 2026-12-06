@@ -60,6 +60,17 @@
 		[specs addObject:row];
 	}
 
+	PSSpecifier *updateGroup = [PSSpecifier groupSpecifierWithName:@"规则更新"];
+	[updateGroup setProperty:@"从项目仓库拉取最新广告识别规则（新增广告 SDK 类名、跳过词），更新后立即生效。需要联网。" forKey:@"footerText"];
+	[specs addObject:updateGroup];
+
+	PSSpecifier *fetchRules = [PSSpecifier preferenceSpecifierNamed:[self hb_rulesStatusTitle]
+	                                                          target:self set:NULL get:NULL
+	                                                          detail:nil cell:PSButtonCell edit:nil];
+	fetchRules->action = @selector(hb_fetchAdRules:);
+	fetchRules.buttonAction = @selector(hb_fetchAdRules:);
+	[specs addObject:fetchRules];
+
 	PSSpecifier *more = [PSSpecifier groupSpecifierWithName:@"更多"];
 	[more setProperty:@"开启诊断模式后，命中记录会写入「碰环 / 广告记录」。" forKey:@"footerText"];
 	[specs addObject:more];
@@ -107,6 +118,59 @@
 	NSString *key = [spec propertyForKey:@"hbAdKey"];
 	[HBConfig setAdScenario:key enabled:[value boolValue]];
 	[self hb_rebuild];
+}
+
+#pragma mark - 规则更新
+
+- (NSString *)hb_rulesStatusTitle {
+	NSDictionary *rules = [HBConfig configValueForKey:@"AdRules"];
+	if ([rules isKindOfClass:[NSDictionary class]]) {
+		NSString *updated = rules[@"updated"] ?: @"";
+		id ver = rules[@"version"];
+		return [NSString stringWithFormat:@"获取跳过广告更新（当前 v%@ · %@）", ver ?: @"?", updated];
+	}
+	return @"获取跳过广告更新";
+}
+
+- (void)hb_fetchAdRules:(id)sender {
+	NSURL *url = [NSURL URLWithString:HBAdRulesURL];
+	if (!url) return;
+	UIAlertController *waiting = [UIAlertController alertControllerWithTitle:@"正在获取规则"
+	                                                                 message:@"从项目仓库拉取最新广告识别规则…"
+	                                                          preferredStyle:UIAlertControllerStyleAlert];
+	[self presentViewController:waiting animated:YES completion:nil];
+	__weak typeof(self) weakSelf = self;
+	NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url
+		completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+			dispatch_async(dispatch_get_main_queue(), ^{
+				[waiting dismissViewControllerAnimated:YES completion:^{
+					NSString *title;
+					NSString *msg;
+					if (error || !data) {
+						title = @"获取失败";
+						msg = [NSString stringWithFormat:@"无法连接规则服务器：%@\n请检查网络后重试。", error.localizedDescription ?: @"未知错误"];
+					} else {
+						id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+						if (![json isKindOfClass:[NSDictionary class]]) {
+							title = @"规则格式错误";
+							msg = @"服务器返回的内容不是有效规则，已保留原规则。";
+						} else {
+							[HBConfig setConfigValue:json forKey:@"AdRules"];
+							[weakSelf hb_rebuild];
+							title = @"更新成功";
+							msg = [NSString stringWithFormat:@"规则版本 v%@（%@）已应用，广告识别立即使用新规则。",
+							       [json[@"version"] description] ?: @"?", json[@"updated"] ?: @"未知日期"];
+						}
+					}
+					UIAlertController *result = [UIAlertController alertControllerWithTitle:title
+					                                                               message:msg
+					                                                        preferredStyle:UIAlertControllerStyleAlert];
+					[result addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+					[weakSelf presentViewController:result animated:YES completion:nil];
+				}];
+			});
+		}];
+	[task resume];
 }
 
 #pragma mark - 操作

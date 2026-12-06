@@ -53,6 +53,11 @@ extern NSString *const HBAdScenarioWeb;
 // 每个场景的标题、识别依据、应对方法、风险等级与默认开关。
 NSArray<NSDictionary *> *HBAdScenarioDescriptions(void);
 
+// 4.3 远程广告规则（设置页从 GitHub 拉取后写入 AdRules 配置键；App 侧读取并与内置规则合并）
+extern NSString *const HBAdRulesURL;                 // 规则文件 raw 地址
+NSDictionary *HBRemoteAdRules(void);                 // 读取已缓存规则，失败返回 nil
+NSArray<NSString *> *HBAdTokensFor(NSString *key, NSArray<NSString *> *fallback); // 合并内置 + 远程 tokens
+
 @interface HBConfig : NSObject
 
 + (instancetype)sharedConfig;
@@ -104,5 +109,17 @@ NSArray<NSDictionary *> *HBAdScenarioDescriptions(void);
 + (void)clearEvents;
 + (void)clear;
 @end
+
+// 内置特殊适配的 App 清单（设置页二级列表 + SB 侧开关通道共用）
+// 每项：bid（默认展示/配置用）、name、detail（适配内容说明）、keys（bundle id 匹配词）
+#ifdef __cplusplus
+extern "C" {
+#endif
+NSArray<NSDictionary *> *HBSpecialAppProfiles(void);
+BOOL HBIsSpecialAppBundle(NSString *bundleId);
+NSDictionary *HBSpecialAppProfileForBundle(NSString *bundleId);
+#ifdef __cplusplus
+}
+#endif
 
 NS_ASSUME_NONNULL_END

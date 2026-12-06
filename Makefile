@@ -4,7 +4,7 @@ THEOS_PACKAGE_SCHEME ?= rootless
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = HomeBackRing
-HomeBackRing_FILES = Tweak.xm HBMechanicalHome.m shared/HBDeviceInfo.m
+HomeBackRing_FILES = Tweak.xm HBMechanicalHome.m shared/HBConfig.m shared/HBDeviceInfo.m
 HomeBackRing_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Ishared
 HomeBackRing_FRAMEWORKS = UIKit Foundation IOKit
 

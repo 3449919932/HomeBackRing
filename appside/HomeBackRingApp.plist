@@ -3,6 +3,7 @@
         Mode = "Any";
         Bundles = (
             "com.apple.UIKit",
+            "com.xingin.xhs",
             "com.ss.iphone.ugc.aweme.mobile",
             "com.ss.iphone.ugc.Aweme",
             "com.tencent.tim",

@@ -175,7 +175,7 @@ static BOOL HBRespring(void) {
 	subheader.numberOfLines = 0;
 	[introViews addObject:subheader];
 
-	UILabel *hint = [self hb_labelWithText:@"4.0.23.25 · 碰环/机械按压返回 · 长按回主页"
+	UILabel *hint = [self hb_labelWithText:@"4.5 · 碰环/机械按压返回 · 长按回主页"
 	                                  font:[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1]
 	                                 color:[UIColor tertiaryLabelColor]];
 	hint.textAlignment = NSTextAlignmentCenter;

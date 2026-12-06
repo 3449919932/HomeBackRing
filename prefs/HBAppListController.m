@@ -1,6 +1,7 @@
 // HomeBackRing 4.0.22.5 — 已安装 App 列表（自绘表格，避免 PSListController 刷新冲突）
 #import "HBAppListController.h"
 #import "HBAppDetailController.h"
+#import "HBSpecialAppsController.h"
 #import "HBAppScanner.h"
 #import "HBConfig.h"
 #import "HBUIHelper.h"
@@ -87,26 +88,29 @@
 }
 
 - (NSArray<HBAppRecord *> *)hb_recordsForSection:(NSInteger)section {
-	if (section == 0) return self.userApps;
-	if (section == 1) return self.sideloadApps;
+	if (section == 0) return @[]; // 快捷入口
+	if (section == 1) return self.userApps;
+	if (section == 2) return self.sideloadApps;
 	return self.systemApps;
 }
 
 #pragma mark - UITableViewDataSource
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-	return self.showSystemApps ? 3 : 2;
+	return self.showSystemApps ? 4 : 3;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+	if (section == 0) return 1;
 	NSArray *records = [self hb_recordsForSection:section];
 	return records.count ?: 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+	if (section == 0) return @"快捷入口";
 	NSUInteger count = [self hb_recordsForSection:section].count;
-	if (section == 0) return [NSString stringWithFormat:@"用户 App（%lu）", (unsigned long)count];
-	if (section == 1) return [NSString stringWithFormat:@"侧载 / 巨魔 App（%lu）", (unsigned long)count];
+	if (section == 1) return [NSString stringWithFormat:@"用户 App（%lu）", (unsigned long)count];
+	if (section == 2) return [NSString stringWithFormat:@"侧载 / 巨魔 App（%lu）", (unsigned long)count];
 	return [NSString stringWithFormat:@"系统 App（%lu）", (unsigned long)count];
 }
 
@@ -115,6 +119,14 @@
 	UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:identifier];
 	if (!cell) {
 		cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:identifier];
+	}
+	if (indexPath.section == 0) {
+		cell.textLabel.text = @"特殊适配 App";
+		cell.detailTextLabel.text = [NSString stringWithFormat:@"查看 %lu 个内置专属适配的应用与开关",
+		                             (unsigned long)HBSpecialAppProfiles().count];
+		cell.imageView.image = nil;
+		cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+		return cell;
 	}
 	NSArray *records = [self hb_recordsForSection:indexPath.section];
 	if (!records.count) {
@@ -136,6 +148,17 @@
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
 	[tableView deselectRowAtIndexPath:indexPath animated:YES];
+	if (indexPath.section == 0) {
+		HBSpecialAppsController *vc = [[HBSpecialAppsController alloc] init];
+		if ([self respondsToSelector:@selector(pushController:animate:)]) {
+			((void (*)(id, SEL, id, BOOL))objc_msgSend)(self, @selector(pushController:animate:), vc, YES);
+		} else if (self.navigationController) {
+			[self.navigationController pushViewController:vc animated:YES];
+		} else {
+			[self presentViewController:vc animated:YES completion:nil];
+		}
+		return;
+	}
 	NSArray *records = [self hb_recordsForSection:indexPath.section];
 	if (indexPath.row >= (NSInteger)records.count) return;
 	HBAppRecord *rec = records[indexPath.row];

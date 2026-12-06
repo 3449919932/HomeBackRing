@@ -2,9 +2,9 @@
 
 [![Platform](https://img.shields.io/badge/platform-iOS%2015%2B-blue)](https://github.com/3449919932/HomeBackRing)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/version-4.0.23.25-orange)](RELEASE-4.0.23.md)
+[![Version](https://img.shields.io/badge/version-4.5-orange)](RELEASE-4.0.23.md)
 
-> 当前定稿：4.0.23.25。见 [RELEASE-4.0.23.md](RELEASE-4.0.23.md)。
+> 当前定稿：4.5。见 [RELEASE-4.0.23.md](RELEASE-4.0.23.md)。
 
 **碰一下 Home 键的金属环（或机械 Home 键短按），就返回上一级**，不需要点屏幕上的返回按钮。正常按压回主页、双击多任务、长按 Siri / Reachability 全部保持系统原生。
 

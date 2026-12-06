@@ -90,30 +90,21 @@
 	                                                  detail:nil cell:PSSwitchCell edit:nil];
 	[specs addObject:adOff];
 
-	PSSpecifier *advGroup = [PSSpecifier groupSpecifierWithName:@"高级"];
-	[advGroup setProperty:@"一般不用改。关闭某项可以定位误触发，但会降低兼容性。" forKey:@"footerText"];
-	[specs addObject:advGroup];
-
-	PSSpecifier *nativeRow = [PSSpecifier preferenceSpecifierNamed:@"原生返回（内置）" target:self
-	                                                          set:NULL get:@selector(hb_valueNative:)
-	                                                       detail:nil cell:PSTitleValueCell edit:nil];
-	[nativeRow setProperty:@"收键盘 → pop 导航栈" forKey:@"value"];
-	[specs addObject:nativeRow];
-
-	NSArray *switches = @[
-		@[ @"模态导航 dismiss", HBAdapterModal ],
-		@[ @"全屏看图 tap", HBAdapterImageTap ],
-		@[ @"顶部返回按钮", HBAdapterTopBarBack ],
-	];
-	for (NSArray *item in switches) {
-		PSSpecifier *row = [PSSpecifier preferenceSpecifierNamed:item[0] target:self
-		                                                      set:@selector(hb_setAdapter:forSpecifier:)
-		                                                      get:@selector(hb_getAdapter:)
-		                                                   detail:nil cell:PSSwitchCell edit:nil];
-		[row setProperty:item[1] forKey:@"hbAdapter"];
-		[specs addObject:row];
+	// 特殊适配（小黑屋）：仅对需要专属逻辑的 App 显示。关掉后该 App 退回通用返回链。
+	BOOL isSpecial = HBIsSpecialAppBundle(bid);
+	if (isSpecial) {
+		PSSpecifier *spGroup = [PSSpecifier groupSpecifierWithName:@"特殊适配"];
+		[spGroup setProperty:@"该 App 有专属返回逻辑（看图/评论/分栏）。关闭后退回通用返回链，可用于排查问题。" forKey:@"footerText"];
+		[specs addObject:spGroup];
+		PSSpecifier *spRow = [PSSpecifier preferenceSpecifierNamed:@"启用特殊适配" target:self
+		                                                     set:@selector(hb_setSpecial:forSpecifier:)
+		                                                     get:@selector(hb_getSpecial:)
+		                                                  detail:nil cell:PSSwitchCell edit:nil];
+		[specs addObject:spRow];
 	}
 
+	PSSpecifier *moreGroup = [PSSpecifier groupSpecifierWithName:@"更多"];
+	[specs addObject:moreGroup];
 	NSMutableDictionary *profile = [self hb_profile];
 	NSArray *rules = profile[@"PageRules"];
 	PSSpecifier *rulesRow = [PSSpecifier preferenceSpecifierNamed:[NSString stringWithFormat:@"页面级规则（%lu）", (unsigned long)rules.count]
@@ -182,6 +173,19 @@
 		[adapters removeObject:adapter];
 	}
 	p[@"Adapters"] = adapters.copy;
+	[HBConfig setProfile:p forBundle:[self hb_bundleId]];
+	[self hb_rebuild];
+}
+
+- (id)hb_getSpecial:(PSSpecifier *)spec {
+	NSDictionary *p = [self hb_profile];
+	id v = p[@"Special"];
+	return @(v ? [v boolValue] : YES); // 默认开启，保持现有行为
+}
+
+- (void)hb_setSpecial:(id)value forSpecifier:(PSSpecifier *)spec {
+	NSMutableDictionary *p = [self hb_profile];
+	p[@"Special"] = @([value boolValue]);
 	[HBConfig setProfile:p forBundle:[self hb_bundleId]];
 	[self hb_rebuild];
 }

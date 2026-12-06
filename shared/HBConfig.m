@@ -23,6 +23,9 @@ NSString *const HBAdScenarioReward = @"reward";
 NSString *const HBAdScenarioVideo = @"video";
 NSString *const HBAdScenarioWeb = @"web";
 
+// 4.3 远程广告规则 raw 地址（设置页「获取跳过广告更新」从这里拉取）
+NSString *const HBAdRulesURL = @"https://raw.githubusercontent.com/3449919932/HomeBackRing/main/AdRules.json";
+
 static NSString *const HBDiagDomain = @"com.dafeiyu.homebackring.diag";
 static NSString *const HBDiagEventsKey = @"Events";
 static NSString *const HBDiagLogKey = @"Log";
@@ -517,3 +520,82 @@ static void HBConfigChangedCallback(CFNotificationCenterRef center, void *observ
 }
 
 @end
+
+#pragma mark - 内置特殊适配 App 清单
+
+NSArray<NSDictionary *> *HBSpecialAppProfiles(void) {
+	static NSArray *profiles = nil;
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		profiles = @[
+			@{ @"bid" : @"com.xingin.discover",
+			   @"name" : @"小红书",
+			   @"detail" : @"看图浮层、视频浮层的专属返回；关闭后退回通用返回链",
+			   @"keys" : @[ @"xingin" ] },
+			@{ @"bid" : @"com.ss.iphone.ugc.aweme.mobile",
+			   @"name" : @"抖音",
+			   @"detail" : @"评论面板、图片浏览器的专属返回；关闭后退回通用返回链",
+			   @"keys" : @[ @"aweme" ] },
+			@{ @"bid" : @"com.tencent.mobileqq",
+			   @"name" : @"QQ / TIM",
+			   @"detail" : @"聊天页键盘两步返回；关闭后退回通用返回链",
+			   @"keys" : @[ @"com.tencent.mobileqq", @"com.tencent.mqq", @"com.tencent.tim", @"mqq" ] },
+		];
+	});
+	return profiles;
+}
+
+static BOOL HBBundleMatchesKeys(NSString *bundleId, NSArray *keys) {
+	for (NSString *key in keys) {
+		if (![key isKindOfClass:[NSString class]]) continue;
+		// 4.6：抖音真实 bundle id 是 com.ss.iphone.ugc.Aweme（大写 A），
+		// 内置清单 key 是 aweme，之前大小写敏感匹配不到。
+		if ([[bundleId lowercaseString] containsString:[key lowercaseString]]) return YES;
+	}
+	return NO;
+}
+
+NSDictionary *HBSpecialAppProfileForBundle(NSString *bundleId) {
+	if (!bundleId.length) return nil;
+	for (NSDictionary *p in HBSpecialAppProfiles()) {
+		if ([bundleId isEqualToString:p[@"bid"]]) return p;
+		if (HBBundleMatchesKeys(bundleId, p[@"keys"])) return p;
+	}
+	return nil;
+}
+
+BOOL HBIsSpecialAppBundle(NSString *bundleId) {
+	return HBSpecialAppProfileForBundle(bundleId) != nil;
+}
+
+#pragma mark - 4.3 远程广告规则
+
+NSDictionary *HBRemoteAdRules(void) {
+	id raw = HBReadValue(HBConfigDomain, @"AdRules");
+	if ([raw isKindOfClass:[NSDictionary class]]) return (NSDictionary *)raw;
+	// 沙盒兜底：App 侧读不到全局 plist
+	NSArray *paths = @[
+		@"/var/jb/var/mobile/Library/Preferences/com.dafeiyu.homebackring.plist",
+		@"/private/var/mobile/Library/Preferences/com.dafeiyu.homebackring.plist",
+		@"/var/mobile/Library/Preferences/com.dafeiyu.homebackring.plist"
+	];
+	for (NSString *p in paths) {
+		NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:p];
+		if ([d[@"AdRules"] isKindOfClass:[NSDictionary class]]) return d[@"AdRules"];
+	}
+	return nil;
+}
+
+NSArray<NSString *> *HBAdTokensFor(NSString *key, NSArray<NSString *> *fallback) {
+	NSMutableArray *result = [NSMutableArray arrayWithArray:fallback ?: @[]];
+	NSDictionary *rules = HBRemoteAdRules();
+	id extra = rules[key];
+	if ([extra isKindOfClass:[NSArray class]]) {
+		for (id item in (NSArray *)extra) {
+			if ([item isKindOfClass:[NSString class]] && [item length] && ![result containsObject:item]) {
+				[result addObject:item];
+			}
+		}
+	}
+	return result.copy;
+}

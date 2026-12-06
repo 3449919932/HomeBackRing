@@ -7,6 +7,7 @@ HomeBackRingPrefs_FILES = HBRootListController.m \
                           HBSettingsGroupController.m \
                           HBUIHelper.m \
                           HBAppListController.m \
+                          HBSpecialAppsController.m \
                           HBAppDetailController.m \
                           HBPageRulesController.m \
                           HBAdapterStatusController.m \

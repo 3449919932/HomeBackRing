@@ -4,8 +4,14 @@
 #import "HBUIHelper.h"
 #import <spawn.h>
 #import <unistd.h>
+#import <AudioToolbox/AudioServices.h>
 
 extern char **environ;
+#ifdef __cplusplus
+extern "C" void AudioServicesPlaySystemSoundWithVibration(SystemSoundID inSystemSoundID, id unknown, NSDictionary *options);
+#else
+extern void AudioServicesPlaySystemSoundWithVibration(SystemSoundID inSystemSoundID, id unknown, NSDictionary *options);
+#endif
 
 @interface HBSettingsGroupController ()
 @property (nonatomic, copy) NSString *groupKey;
@@ -88,6 +94,8 @@ extern char **environ;
 		[specs addObject:[self hb_switchWithTitle:@"未知 App 安全模式" key:@"UnknownPolicy" integer:YES]];
 		HBGlobalMode mode = (HBGlobalMode)[[HBConfig configValueForKey:@"GlobalMode"] integerValue];
 		[specs addObject:[self hb_buttonWithTitle:[NSString stringWithFormat:@"返回模式：%@", HBStringFromGlobalMode(mode)] action:@selector(hb_selectGlobalMode:)]];
+		NSInteger vibrate = [[HBConfig configValueForKey:@"BackVibrate"] integerValue];
+		[specs addObject:[self hb_buttonWithTitle:[NSString stringWithFormat:@"碰环震动：%@", [self hb_vibrateName:vibrate]] action:@selector(hb_selectVibrate:)]];
 
 		[specs addObject:[self hb_group:@"Home 键识别" footer:@"自动识别会探测设备有没有机械 Home 键；识别错了可手动强制指定，改完需重启 SpringBoard。"]];
 		NSInteger detect = [[HBConfig configValueForKey:@"DetectMode"] integerValue];
@@ -133,6 +141,40 @@ extern char **environ;
 	NSString *key = [spec propertyForKey:@"hbKey"];
 	BOOL integer = [[spec propertyForKey:@"hbInteger"] boolValue];
 	[HBConfig setConfigValue:(integer ? @([value boolValue] ? 1 : 0) : @([value boolValue])) forKey:key];
+}
+
+// 返回震动档位：0=关 1=弱 2=中 3=强（对齐系统「主屏幕按钮触感反馈」1/2/3 三档）
+- (NSString *)hb_vibrateName:(NSInteger)level {
+	if (level <= 0) return @"关闭";
+	if (level == 1) return @"弱（1）";
+	if (level == 2) return @"中（2）";
+	return @"强（3）";
+}
+
+- (void)hb_selectVibrate:(id)sender {
+	UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"返回震动"
+		message:@"碰环返回时给一次触感反馈，强度对齐系统「主屏幕按钮触感反馈」。机械 Home 键设备使用系统自带触感，不受此项影响。"
+		preferredStyle:UIAlertControllerStyleActionSheet];
+	__weak typeof(self) weakSelf = self;
+	for (NSInteger i = 0; i <= 3; i++) {
+		[sheet addAction:[UIAlertAction actionWithTitle:[self hb_vibrateName:i] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+			[HBConfig setConfigValue:@(i) forKey:@"BackVibrate"];
+			// 选完立即试一下手感；关闭档不震动
+			if (i > 0) {
+				NSInteger dur[] = { 0, 12, 25, 45 };
+				NSDictionary *vib = @{ @"VibePattern": @[ @YES, @(dur[i]), @NO, @(dur[i]) ],
+				                       @"Intensity": @(i == 1 ? 0.35 : (i == 2 ? 0.7 : 1.0)) };
+				AudioServicesPlaySystemSoundWithVibration(4095, nil, vib);
+			}
+			[weakSelf hb_rebuild];
+		}]];
+	}
+	[sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+	if (sheet.popoverPresentationController) {
+		sheet.popoverPresentationController.sourceView = self.view;
+		sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+	}
+	[self presentViewController:sheet animated:YES completion:nil];
 }
 
 - (void)hb_selectGlobalMode:(id)sender {

@@ -4,6 +4,7 @@
 //   单击=回主页  双击=多任务  长按=Reachability  点按后长按=Siri  碰环=返回
 #include "DVirtualHomeInterfaces.h"
 #import "HBMechanicalHome.h"
+#import "HBConfig.h"
 #import <dlfcn.h>
 #include <mach/mach_time.h>
 #include <unistd.h>
@@ -63,7 +64,49 @@ static void HBWriteDiagEventFromSB(NSString *stage, NSString *detail) {
 	CFPreferencesAppSynchronize(domain);
 }
 
+// 「小黑屋」开关是否关闭：SB 能正常读全局偏好，结果编码进通知名发给 App。
+static BOOL hbSpecialOffForBundle(NSString *bid) {
+	if (!HBIsSpecialAppBundle(bid)) return NO;
+	CFPreferencesAppSynchronize(CFSTR("com.dafeiyu.homebackring"));
+	CFPropertyListRef raw = CFPreferencesCopyAppValue(CFSTR("Apps"),
+	                                                 CFSTR("com.dafeiyu.homebackring"));
+	if (!raw) return NO;
+	NSDictionary *apps = (__bridge NSDictionary *)raw;
+	BOOL off = NO;
+	NSDictionary *profile = [apps isKindOfClass:[NSDictionary class]] ? apps[bid] : nil;
+	id special = [profile isKindOfClass:[NSDictionary class]] ? profile[@"Special"] : nil;
+	if (!special) {
+		// 配置页可能用清单里的默认 bid（例如 com.xingin.discover）
+		NSDictionary *p = HBSpecialAppProfileForBundle(bid);
+		NSString *configBid = p[@"bid"];
+		NSDictionary *p2 = [apps isKindOfClass:[NSDictionary class]] ? apps[configBid] : nil;
+		special = [p2 isKindOfClass:[NSDictionary class]] ? p2[@"Special"] : nil;
+	}
+	if (special) off = ![special boolValue];
+	CFRelease(raw);
+	return off;
+}
+
 // ===== 返回请求（发 Darwin 通知给 App 侧处理） =====
+// 返回震动：0=关 1=弱 2=中 3=强，强度对齐系统「主屏幕按钮触感反馈」1/2/3 三档。
+// 在 SpringBoard 侧触发（App 侧沙盒里放不了触感），命中返回请求时振一次。
+static void hbPlayBackVibration(void) {
+	// 机械 Home 键设备按压时系统自带实体/触感反馈，叠加 AudioServices 震动会被覆盖或冲突，
+	// 而且机械端本来就有物理手感，自定义震动没有意义。机械模式直接跳过，交给系统自带触感。
+	if (gUseMechanical) { HBLog(@"skip vibration: mechanical home"); return; }
+	NSInteger level = 0;
+	CFPropertyListRef raw = CFPreferencesCopyAppValue(CFSTR("BackVibrate"),
+	                                                  CFSTR("com.dafeiyu.homebackring"));
+	if (raw) { level = [(__bridge id)raw integerValue]; CFRelease(raw); }
+	if (level < 1 || level > 3) return;
+	NSInteger dur[] = { 0, 12, 25, 45 };
+	NSDictionary *vib = @{
+		@"VibePattern" : @[ @YES, @(dur[level]), @NO, @(dur[level]) ],
+		@"Intensity" : @(level == 1 ? 0.35 : (level == 2 ? 0.7 : 1.0))
+	};
+	AudioServicesPlaySystemSoundWithVibration(4095, nil, vib);
+}
+
 static void hbPostBackRequest(void) {
 	NSString *frontmost = @"?";
 	SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
@@ -73,9 +116,18 @@ static void hbPostBackRequest(void) {
 			frontmost = [app bundleIdentifier] ?: @"?";
 	}
 	HBWriteDiagEventFromSB(@"sb-backreq", frontmost);
+	// 4.0.23.48「小黑屋」开关可靠通道：
+	// 沙盒 App 里 CFPreferences 会被重定向到自己的容器，读不到设置页写入的全局开关；
+	// SB 能正常读全局偏好，因此把 XHS 的特殊适配关闭状态编码进通知名发过去。
+	NSString *notifName = @"com.dafeiyu.homeback.backreq";
+	if (hbSpecialOffForBundle(frontmost)) {
+		notifName = @"com.dafeiyu.homeback.backreq.nospecial";
+		HBLog(@"special off -> nospecial %@", frontmost);
+	}
 	CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-	                                     CFSTR("com.dafeiyu.homeback.backreq"), NULL, NULL, true);
-	HBLog(@"back request posted");
+	                                     (__bridge CFStringRef)notifName, NULL, NULL, true);
+	hbPlayBackVibration();
+	HBLog(@"back request posted %@", notifName);
 }
 // ===== 触感反馈（用于确认“碰环”是否被识别）=====
 
@@ -407,7 +459,6 @@ static void hbAppXHitCB(CFNotificationCenterRef c, void *o, CFNotificationName n
 static void hbAppXLowCB(CFNotificationCenterRef c, void *o, CFNotificationName n, const void *obj, CFDictionaryRef u) {
 	HBWriteDiagEventFromSB(@"app-xlow", [NSString stringWithFormat:@"X候选分数不足 %@", hbFrontBid()]);
 }
-
 %ctor {
 	CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
 	                                (CFNotificationCallback)hbRespringCallback,
