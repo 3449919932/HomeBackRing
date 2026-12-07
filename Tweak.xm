@@ -119,10 +119,17 @@ static void hbPostBackRequest(void) {
 	// 4.0.23.48「小黑屋」开关可靠通道：
 	// 沙盒 App 里 CFPreferences 会被重定向到自己的容器，读不到设置页写入的全局开关；
 	// SB 能正常读全局偏好，因此把 XHS 的特殊适配关闭状态编码进通知名发过去。
-	NSString *notifName = @"com.dafeiyu.homeback.backreq";
+	NSString *baseName = @"com.dafeiyu.homeback.backreq";
 	if (hbSpecialOffForBundle(frontmost)) {
-		notifName = @"com.dafeiyu.homeback.backreq.nospecial";
+		baseName = @"com.dafeiyu.homeback.backreq.nospecial";
 		HBLog(@"special off -> nospecial %@", frontmost);
+	}
+	// 4.5.1 定向通知：通知名带上目标 App 的 bundle id，只有该 App 注册了同名通知。
+	// 解决辅助触控/输入法等被 com.apple.UIKit filter 注入的进程收到全局广播后抢答返回、
+	// 在空壳页面上走兜底回主页的问题。frontmost 拿不到时回退裸名（兼容 + 窗口自检兜底）。
+	NSString *notifName = baseName;
+	if (frontmost.length && ![frontmost isEqualToString:@"?"]) {
+		notifName = [baseName stringByAppendingFormat:@".%@", frontmost];
 	}
 	CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
 	                                     (__bridge CFStringRef)notifName, NULL, NULL, true);

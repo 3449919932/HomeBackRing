@@ -130,6 +130,13 @@ static UIViewController *HBVisibleChild(UIViewController *vc, int depth) {
 		UIViewController *selected = ((UITabBarController *)vc).selectedViewController;
 		if (selected) return HBVisibleChild(selected, depth + 1);
 	}
+	// 4.5.2（机械版跳级修复）：分栏容器优先取 detail（第二列）,
+	// 否则通用 child 遍历可能从 master 列找错导航栈，导致 pop 跳级。
+	if ([vc isKindOfClass:[UISplitViewController class]]) {
+		NSArray *cols = ((UISplitViewController *)vc).viewControllers;
+		if (cols.count >= 2) return HBVisibleChild(cols[1], depth + 1);
+		if (cols.count == 1) return HBVisibleChild(cols[0], depth + 1);
+	}
 	for (UIViewController *child in [vc.childViewControllers reverseObjectEnumerator]) {
 		if (child.viewIfLoaded.window && !child.viewIfLoaded.hidden)
 			return HBVisibleChild(child, depth + 1);
@@ -1283,7 +1290,7 @@ static BOOL HBDouyinFindCloseX(UIWindow *kw) {
 
 static BOOL HBPopNavChain(UIViewController *vc) {
 	UIViewController *cur = vc;
-	for (int guard = 0; cur && guard < 12; guard++) {
+	for (int guard = 0; cur && guard < 20; guard++) {
 		UINavigationController *nav = nil;
 		if ([cur isKindOfClass:[UINavigationController class]]) nav = (UINavigationController *)cur;
 		else nav = cur.navigationController;
@@ -1297,6 +1304,29 @@ static BOOL HBPopNavChain(UIViewController *vc) {
 		UIViewController *next = cur.parentViewController ?: cur.presentingViewController;
 		if (next == cur) break;
 		cur = next;
+	}
+	return NO;
+}
+
+// 4.5.2（机械版跳级修复）：兜底全局 DFS 找可 pop 的导航栈。
+// 深层容器里 visTop 的 parent 链找不到导航栈时，不再退化成 dismiss 整页（跳级）。
+static BOOL HBPopNavDFS(UIViewController *root) {
+	if (!root) return NO;
+	NSMutableArray *stack = [NSMutableArray arrayWithObject:root];
+	int guard = 0;
+	while (stack.count && guard++ < 200) {
+		UIViewController *vc = stack.lastObject;
+		[stack removeLastObject];
+		if (!vc || vc.isBeingDismissed || HBIsOverlayVC(vc)) continue;
+		if ([vc isKindOfClass:[UINavigationController class]] &&
+		    ((UINavigationController *)vc).viewControllers.count > 1) {
+			HBAppLog(@"-> dfs pop nav %@ count=%lu", NSStringFromClass([vc class]),
+			         (unsigned long)((UINavigationController *)vc).viewControllers.count);
+			[((UINavigationController *)vc) popViewControllerAnimated:YES];
+			return YES;
+		}
+		for (UIViewController *child in vc.childViewControllers) [stack addObject:child];
+		if (vc.presentedViewController) [stack addObject:vc.presentedViewController];
 	}
 	return NO;
 }
@@ -2119,6 +2149,13 @@ static void HBHandle(void) {
 				return;
 			}
 		}
+		// 4.5.2 酷安连跳修复（机械版同款）：酷安详情页的 App 返回控件会直接跳回主列表。
+		// 图片浮层仍由上面的 HBTriggerAppTapGesture 先处理；其余情况一律先 pop 导航栈一级。
+		if (specialOn && [bidNow containsString:@"coolapk"] && HBPopNavChain(visTop)) {
+			HBAppLog(@"-> coolapk pop nav first");
+			HBPostStage(@"pop-nav-first");
+			return;
+		}
 		// Prefer a visible, explicit close/back control: custom image viewers and sheets
 		// often live in the current controller rather than a UIKit presentation stack.
 		// 微信/QQ 的图片查看器是“被 present 的导航容器”，直接关容器最可靠
@@ -2165,6 +2202,9 @@ static void HBHandle(void) {
 		}
 		// 最内层导航栈；不可 pop（count==1）时沿父链继续找（设置：通用页内层栈只有 1 层）
 		if (HBBackWithRecovery(visTop)) { HBPostStage(@"pop"); return; }
+		// 4.5.2 兜底：沿 parent 链仍找不到导航栈时，全局 DFS 找可 pop 的栈，
+		// 避免退化成 dismiss 整个页面导致跳级（机械版跳级修复第 3 点）。
+		if (kw.rootViewController && HBPopNavDFS(kw.rootViewController)) { HBPostStage(@"pop-dfs"); return; }
 		if (pres && HBCloseSelectors(pres)) { HBAppLog(@"-> close pres"); HBPostStage(@"close-pres"); return; }
 		// 4.9 iPad QQ 兜底：设置/群文件/聊天信息/动态页管理等页面 nav 栈深 1，pop 无效；
 		// 直接找顶部“返回”控件的真实 target/action（过滤 share）。
@@ -2222,12 +2262,27 @@ static void HBAuthHook(void) {
 	}
 }
 
+// 4.5.1 窗口自检：本机是「真实前台 App」才执行返回。
+// 辅助触控/输入法/悬浮窗等系统浮层进程也被 com.apple.UIKit filter 注入，
+// 它们的 keyWindow 层级高于普通 App 主窗口，靠这个特征把它们挡在返回链外。
+// 用窗口特征判断而非进程名黑名单，对未来任何浮层进程都有效。
+static BOOL HBIsRealForegroundApp(void) {
+	UIApplication *app = [UIApplication sharedApplication];
+	if (!app || app.applicationState != UIApplicationStateActive) return NO;
+	UIWindow *kw = HBGetActiveKeyWindow();
+	if (!kw) return NO;
+	if (kw.windowLevel > UIWindowLevelNormal + 1) return NO;  // 系统浮层，不是普通 App 主窗口
+	return YES;
+}
+
 static void HBCallback(CFNotificationCenterRef c, void *o, CFNotificationName n, const void *obj, CFDictionaryRef u) {
+	if (!HBIsRealForegroundApp()) return;
 	HBHandle();
 }
 
 // SB 用专用通知名传递「小黑屋关闭」，Darwin 通知不能带 userInfo，只能编码在名字里。
 static void HBCallbackNoSpecial(CFNotificationCenterRef c, void *o, CFNotificationName n, const void *obj, CFDictionaryRef u) {
+	if (!HBIsRealForegroundApp()) return;
 	gNoSpecialReq = YES;
 	HBAppLog(@"SB says special OFF");
 	HBHandle();
@@ -2247,6 +2302,16 @@ __attribute__((constructor)) static void HBInit(void) {
 			object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *n) { gKbd = NO; }];
 		HBInstallPresentHook();
 		HBAuthHook();
+		// 4.5.1 定向通知：只监听发给本 App bid 的名字，其它进程收不到发给本 App 的请求。
+		NSString *dirName = [@"com.dafeiyu.homeback.backreq" stringByAppendingFormat:@".%@", bg];
+		NSString *dirNoSpecial = [@"com.dafeiyu.homeback.backreq.nospecial" stringByAppendingFormat:@".%@", bg];
+		CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, HBCallback,
+		                                (__bridge CFStringRef)dirName, NULL,
+		                                CFNotificationSuspensionBehaviorDeliverImmediately);
+		CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, HBCallbackNoSpecial,
+		                                (__bridge CFStringRef)dirNoSpecial, NULL,
+		                                CFNotificationSuspensionBehaviorDeliverImmediately);
+		// 裸名兼容：SB 偶尔拿不到 frontmost 会回退裸名，保留监听 + 窗口自检兜底。
 		CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, HBCallback,
 		                                CFSTR("com.dafeiyu.homeback.backreq"), NULL,
 		                                CFNotificationSuspensionBehaviorDeliverImmediately);
